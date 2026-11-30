@@ -163,6 +163,35 @@ function criarBanco() {
       const reacoes = Object.assign({}, m.reacoes); if (r) reacoes[eu.ref] = r; else delete reacoes[eu.ref];
       return { data: atualizarMsg(m, { reacoes }) };
     },
+    // 0051: funções do RH e tablets de setor para o formulário dos documentos (o teste preenche b.rhFuncoes e b.setoresTablet)
+    qd_rh_funcoes_0051: () => ({ data: copia(b.rhFuncoes || []) }),
+    qd_setores_0051: () => ({ data: copia(b.setoresTablet || []) }),
+    // 0066: quem elabora documentos da qualidade inclui requisitos normativos na lista (só acrescenta, até 300)
+    qd_normas_incluir_0066: (p, eu) => {
+      if (b.semRpc0066) return { data: null, erro: 'Could not find the function public.qd_normas_incluir_0066(p_base, p_normas) in the schema cache', codigo: 'PGRST202' };
+      const u = USUARIOS.find((x) => x.ref === eu.ref) || {}, m = u.modulos || [];
+      const veAba = eu.papel === 'mestre' || (eu.papel === 'equipe' && (m.indexOf('abas') < 0 || m.indexOf('aba:qualidade') >= 0) && !u.so_ver && m.indexOf('ver:qualidade') < 0);
+      if (!veAba) return ({ data: null, erro: 'documentos: só quem elabora documentos da qualidade inclui requisitos', codigo: '42501' });
+      const chave = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+      const limpa = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+      const novas = p.p_normas || [];
+      if (!novas.length || novas.length > 50) return ({ data: null, erro: 'documentos: no máximo 50 requisitos de uma vez', codigo: '22023' });
+      const a = b.docs.get('qualidade-doc-config/config'), atual = a ? a.data : null;
+      let lista = atual && Array.isArray(atual.normas) ? atual.normas.slice() : [];
+      if (!lista.length) (p.p_base || []).map(limpa).forEach((n) => { if (n.length >= 2 && n.length <= 120 && !lista.some((x) => chave(x) === chave(n))) lista.push(n); });
+      let incl = 0;
+      for (const bruto of novas) {
+        const n = limpa(bruto);
+        if (n.length < 2 || n.length > 120) return ({ data: null, erro: 'documentos: cada requisito precisa ter de 2 a 120 letras', codigo: '22023' });
+        if (!lista.some((x) => chave(x) === chave(n))) {
+          if (lista.length >= 300) return ({ data: null, erro: 'documentos: a lista chegou a 300 requisitos; quem revisa e aprova documentos tira os que não usam', codigo: '22023' });
+          lista.push(n); incl++;
+        }
+      }
+      if (incl || !atual || !(atual.normas || []).length) gravarDoc('qualidade-doc-config', 'config', Object.assign({}, atual || {}, { normas: lista, ultimaInclusao: { ref: eu.ref, em: new Date().toISOString(), quantas: incl } }));
+      b.log.push({ em: Date.now(), rpc: 'qd_normas_incluir_0066', ref: eu.ref, novas });
+      return { data: lista };
+    },
     postit_gravar: (p) => ({ data: { texto: p.p_texto } })
   };
   function handle(source, op, args) {

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="levissima-versao" content="3d9fb1513463" />
+<meta name="levissima-versao" content="809846f1e2a1" />
 <meta name="color-scheme" content="light dark" />
 <title>LEVÍSSIMA</title>
 <meta name="description" content="Cargas e entregas, manutenção, checklist de empilhadeiras, uniformes e EPI e estoque de garrafões da Levíssima" />
@@ -953,6 +953,10 @@
   .qd-checks { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0; }
   .qd-checks .check { margin: 0; font-size: 0.875rem; }
   .qd-checks .check small { color: var(--muted); }
+  .qd-norma-add { display: flex; gap: 8px; align-items: center; margin: 4px 0 2px; }
+  .qd-norma-add input { flex: 1; min-width: 0; margin: 0; }
+  .qd-norma-add .btn { flex: none; white-space: nowrap; }
+  .qd-todos { display: inline-block; margin: 2px 0 0; padding: 2px 0; }
   .qd-presenca { flex-direction: column; gap: 6px; }
   .qd-impr, .qd-recicl { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 10px 0; background: var(--card); }
   .qd-impr .frete-acoes { margin: 4px 0; }
@@ -22513,6 +22517,92 @@
       var a = document.getElementById('qd-locais'), b = document.getElementById('qd-funcoes');
       if (a) a.innerHTML = qdLocaisHtml(s.selLocais || [], s.nomesLocais || {});
       if (b) b.innerHTML = qdFuncoesHtml(s.selFuncoes || []);
+      qdAtualizarTodos();
+    });
+  }
+  // “Marcar todos / Desmarcar todos” das caixas de Distribuição e de Reciclagem (pedido de 30/11/2026)
+  function qdTodosBtn(cls, oque) { return '<button type="button" class="btn-text qd-todos" data-qd-todos="' + cls + '" data-oque="' + escapeHtml(oque) + '" aria-pressed="false">☑ Marcar todos</button>'; }
+  function qdAtualizarTodos() {
+    document.querySelectorAll('#q-form-body .qd-todos').forEach(function(b) {
+      var l = document.querySelectorAll('#q-form-body .' + b.dataset.qdTodos), tudo = l.length > 0 && Array.prototype.every.call(l, function(x) { return x.checked; });
+      b.textContent = tudo ? '☐ Desmarcar todos' : '☑ Marcar todos';
+      b.setAttribute('aria-pressed', tudo ? 'true' : 'false');
+      b.setAttribute('aria-label', (tudo ? 'Desmarcar ' : 'Marcar ') + 'todos ' + (b.dataset.oque || ''));
+      b.classList.toggle('hidden', !l.length);
+    });
+  }
+  function qdMarcarTodos(b) {
+    var l = document.querySelectorAll('#q-form-body .' + b.dataset.qdTodos), tudo = l.length > 0 && Array.prototype.every.call(l, function(x) { return x.checked; });
+    l.forEach(function(x) { x.checked = !tudo; });
+    qdAtualizarTodos();
+  }
+  // ----- requisitos normativos: buscar e incluir no próprio formulário (pedido de 30/11/2026) -----
+  // A referência nova vai na hora para a lista do banco (qualidade-doc-config/config, função qd_normas_incluir_0066:
+  // quem elabora documentos inclui; tirar ou reordenar continua com quem revisa e aprova, em “Requisitos normativos”).
+  var QD_NORMAS_MAX = 300;
+  function qdNormaChave(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+  function qdNormaLimpa(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
+  function qdFiltrarNormas(txt) {
+    var k = qdNormaChave(txt), algum = false;
+    document.querySelectorAll('#qd-normas-lista .check').forEach(function(l) {
+      var cb = l.querySelector('.qd-norma'), ve = !k || cb.checked || qdNormaChave(cb.value).indexOf(k) >= 0;
+      l.classList.toggle('hidden', !ve);
+      if (ve && k && qdNormaChave(cb.value).indexOf(k) >= 0) algum = true;
+    });
+    var nada = document.getElementById('qd-norma-nada');
+    if (nada) nada.classList.toggle('hidden', !k || algum || txt.indexOf(';') >= 0);
+  }
+  // a função do servidor ainda não existe (migração 0066 não aplicada)
+  function qdSemFuncaoNormas(err) { var t = String(err && (err.message || err.msg) || '') + ' ' + String(err && err.code || ''); return /PGRST202|qd_normas_incluir_0066|could not find the function/i.test(t); }
+  function qdIncluirNormasDireto(novas) {
+    var l = qdNormas().slice();
+    novas.forEach(function(n) { if (!l.some(function(x) { return qdNormaChave(x) === qdNormaChave(n); })) l.push(n); });
+    return qGravar([{ k: 'dcf', id: 'config', data: Object.assign({}, qdCfg(), { normas: l, ultimaInclusao: { ref: minhaRef(), em: new Date().toISOString(), quantas: novas.length } }) }]).then(function() {
+      var c = qdCfg(); if (c.id) c.normas = l; else if (mode === 'db') qual.dcf.push({ id: 'config', normas: l });
+      return l;
+    });
+  }
+  function qdIncluirNormasBanco(novas) {
+    if (mode === 'db' && db) {
+      return withTimeout(db.rpc('qd_normas_incluir_0066', { p_normas: novas, p_base: qdNormas().slice() }), 20000).then(function(r) {
+        var l = Array.isArray(r) ? r : null, c = qdCfg();
+        if (l) { if (c.id) c.normas = l; else qual.dcf.push({ id: 'config', normas: l }); }
+        return l;
+      }, function(err) {
+        // sem a função no servidor: quem revisa e aprova documentos (e a senha mestre) grava a lista direto, como antes (0051)
+        if (qdSemFuncaoNormas(err) && qdPodeGerir()) return qdIncluirNormasDireto(novas);
+        throw err;
+      });
+    }
+    return qdIncluirNormasDireto(novas);
+  }
+  function qdIncluirNormasForm() {
+    var inp = document.getElementById('qd-norma-nova'), lista = document.getElementById('qd-normas-lista');
+    if (!inp || !lista || inp.disabled) return;
+    var pedidas = inp.value.split(/[;\n]/).map(qdNormaLimpa).filter(Boolean);
+    if (!pedidas.length) { qErro('Escreva a referência para incluir (ex.: Portaria 326/1997).'); inp.focus(); return; }
+    var curta = pedidas.find(function(n) { return n.length < 2 || n.length > 120; });
+    if (curta) { qErro('Cada referência precisa ter de 2 a 120 letras: “' + curta.slice(0, 40) + (curta.length > 40 ? '…' : '') + '”.'); return; }
+    var caixas = Array.prototype.slice.call(lista.querySelectorAll('.qd-norma')), novas = [], marcadas = 0;
+    pedidas.forEach(function(n) {
+      var ja = caixas.find(function(cb) { return qdNormaChave(cb.value) === qdNormaChave(n); });
+      if (ja) { ja.checked = true; marcadas++; }
+      else if (!novas.some(function(x) { return qdNormaChave(x) === qdNormaChave(n); })) novas.push(n);
+    });
+    var fim = function(msg) { inp.value = ''; qdFiltrarNormas(''); document.getElementById('q-form-error').classList.add('hidden'); if (msg) showToast(msg); inp.focus(); };
+    if (!novas.length) { fim(marcadas === 1 ? 'Essa referência já estava na lista: ficou marcada.' : 'Essas referências já estavam na lista: ficaram marcadas.'); return; }
+    if (qdNormas().length + novas.length > QD_NORMAS_MAX) { qErro('A lista pode ter até ' + QD_NORMAS_MAX + ' referências. Peça para quem revisa e aprova documentos tirar as que não usam (Lista mestra › Requisitos normativos).'); return; }
+    var btn = document.querySelector('[data-qd-f="norma-incluir"]');
+    inp.disabled = true; if (btn) { btn.disabled = true; btn.textContent = 'Incluindo…'; }
+    var volta = function() { inp.disabled = false; if (btn) { btn.disabled = false; btn.textContent = '+ Incluir'; } };
+    qdIncluirNormasBanco(novas).then(function() {
+      volta();
+      lista.insertAdjacentHTML('beforeend', qdChecks('qd-norma', novas, novas));
+      fim(novas.length === 1 ? 'Referência incluída na lista e marcada neste documento.' : novas.length + ' referências incluídas na lista e marcadas neste documento.');
+    }).catch(function(err) {
+      volta(); if (qdSemFuncaoNormas(err)) console.warn('requisitos: falta a migração 0066 no servidor', err); else console.error('requisitos', err);
+      var m = String(err && (err.message || err.msg) || '');
+      qErro(/documentos: /.test(m) ? 'O servidor recusou: ' + m.replace(/^.*documentos: /, '') + '.' : qdSemFuncaoNormas(err) ? 'Incluir referências novas ainda não está liberado no servidor para o seu acesso (por enquanto, só quem revisa e aprova documentos inclui). Avise o Nicolas.' : 'Não foi possível incluir agora. Verifique a internet e tente de novo.');
     });
   }
   function qdFormHtml(d, modo, base) {
@@ -22535,15 +22625,19 @@
         '<div class="row-2"><label>Dono do documento <span class="opt">(opcional)</span><select id="qd-dono"><option value="">—</option>' + equipe.slice().sort(function(a, b) { return qdNomeMembro(a).localeCompare(qdNomeMembro(b), 'pt-BR'); }).map(function(m) { return '<option value="' + escapeHtml(m.id) + '"' + (m.id === donoId ? ' selected' : '') + '>' + escapeHtml(qdNomeMembro(m)) + '</option>'; }).join('') + '</select></label>' +
         '<label>Classificação de acesso<select id="qd-classe">' + QD_CLASSES.map(function(c) { return '<option value="' + c[0] + '"' + (c[0] === cls ? ' selected' : '') + '>' + escapeHtml(c[1]) + '</option>'; }).join('') + '</select></label></div>' +
         '<p class="field-hint" id="qd-classe-txt">' + escapeHtml(qdClasse({ classificacao: cls })[2]) + (cls === 'confidencial' ? '. Depois de salvar, só quem revisa e aprova documentos e a senha mestre veem.' : '') + '</p>' +
-        '<fieldset class="qd-fs"><legend>Requisitos normativos</legend><div class="qd-checks">' + qdChecks('qd-norma', todas, normas) + '</div></fieldset>' +
+        '<fieldset class="qd-fs" id="qd-fs-normas"><legend>Requisitos normativos</legend>' +
+          '<div class="qd-norma-add"><input type="text" id="qd-norma-nova" maxlength="600" autocomplete="off" placeholder="Buscar ou incluir outra referência" aria-label="Buscar ou incluir outra referência" />' +
+          '<button type="button" class="btn btn-secondary btn-sm" data-qd-f="norma-incluir">+ Incluir</button></div>' +
+          '<p class="field-hint" id="qd-norma-dica">Digite para achar na lista. Se não tiver, “+ Incluir” cria a referência já marcada e ela fica na lista para todos os documentos. Várias de uma vez: separe com “;”.</p>' +
+          '<div class="qd-checks" id="qd-normas-lista">' + qdChecks('qd-norma', todas, normas) + '</div><p class="field-hint hidden" id="qd-norma-nada">Nenhuma referência com esse texto. Toque em “+ Incluir” para criar.</p></fieldset>' +
         '<fieldset class="qd-fs' + (cls === 'geral' ? '' : ' hidden') + '" id="qd-fs-locais"><legend>Local de uso (tablets de setor)</legend><div class="qd-checks" id="qd-locais">' + qdLocaisHtml(qUi.sheet.selLocais, nomesL) + '</div><p class="field-hint">O tablet do setor marcado mostra a versão vigente e aceita o “Li e entendi” com a senha de 4 números.</p></fieldset>';
       if (cat === 'interno') {
         var lt = d && d.leitores || {}, areas = lt.areas || [], pes = (lt.pessoas || []).map(function(p) { return p.id; });
         html += '<div class="row-2"><label>Revisar a cada (meses)<input type="number" id="qd-rev" min="1" max="60" step="1" value="' + (d ? d.revisaoMeses || 12 : 12) + '" /></label><label>Guardar as versões por (anos)<input type="number" id="qd-ret" min="1" max="20" step="1" value="' + (d ? d.retencaoAnos || 2 : 2) + '" /></label></div>' +
           '<fieldset class="qd-fs"><legend>Distribuição e leitura</legend><label class="check"><input type="checkbox" id="qd-leitura"' + (!d || d.leituraObrigatoria ? ' checked' : '') + ' /> Leitura obrigatória (“Li e entendi” em cada versão)</label>' +
-          '<p class="field-hint">Quem precisa ler. Sem nada marcado, vale para todos com a aba Qualidade (sem a lista de quem falta).</p><div class="qd-checks">' + qdChecks('qd-ler-area', QD_AREAS_EQUIPE, areas) + '</div>' +
-          '<details' + (pes.length ? ' open' : '') + '><summary>Pessoas</summary><div class="qd-checks">' + qdChecks('qd-ler-pessoa', equipe.slice().sort(function(a, b) { return qdNomeMembro(a).localeCompare(qdNomeMembro(b), 'pt-BR'); }).map(function(m) { return { v: m.id, n: qdNomeMembro(m) + (m.area ? ' · ' + m.area : '') }; }), pes) + '</div></details>' +
-          '<p class="acesso-titulo">Reciclagem no RH (funções)</p><p class="field-hint">Cada versão nova pede a reciclagem destas funções (lista de presença) e o registro vai para o cadastro de cada funcionário.</p><div class="qd-checks" id="qd-funcoes">' + qdFuncoesHtml(qUi.sheet.selFuncoes) + '</div></fieldset>';
+          '<p class="field-hint">Quem precisa ler. Sem nada marcado, vale para todos com a aba Qualidade (sem a lista de quem falta).</p>' + qdTodosBtn('qd-ler-area', 'os setores') + '<div class="qd-checks">' + qdChecks('qd-ler-area', QD_AREAS_EQUIPE, areas) + '</div>' +
+          '<details' + (pes.length ? ' open' : '') + '><summary>Pessoas</summary>' + qdTodosBtn('qd-ler-pessoa', 'as pessoas') + '<div class="qd-checks">' + qdChecks('qd-ler-pessoa', equipe.slice().sort(function(a, b) { return qdNomeMembro(a).localeCompare(qdNomeMembro(b), 'pt-BR'); }).map(function(m) { return { v: m.id, n: qdNomeMembro(m) + (m.area ? ' · ' + m.area : '') }; }), pes) + '</div></details>' +
+          '<p class="acesso-titulo">Reciclagem no RH (funções)</p><p class="field-hint">Cada versão nova pede a reciclagem destas funções (lista de presença) e o registro vai para o cadastro de cada funcionário.</p>' + qdTodosBtn('qd-funcao', 'as funções') + '<div class="qd-checks" id="qd-funcoes">' + qdFuncoesHtml(qUi.sheet.selFuncoes) + '</div></fieldset>';
         if (qdEhRegistro(tipo)) {
           var rg = d && d.registro || {};
           html += '<fieldset class="qd-fs"><legend>Guarda do registro preenchido</legend><div class="row-2"><label>Guardar por (meses)<input type="number" id="qd-reg-meses" min="1" max="600" step="1" value="' + qdRegMeses({ registro: rg }) + '" /></label>' +
@@ -22615,6 +22709,7 @@
     qUi.sheet = { modo: 'doc', id: id, tipo: modo, arq: null, pdf: null, salvar: function() { return qdSalvarForm(d, modo, base); } };
     var titulo = modo === 'novo' ? 'Novo documento' : modo === 'dados' ? 'Dados do documento' : modo === 'revisar' ? 'Nova revisão · ' + d.codigo : modo === 'substituir' ? (qdCategoria(d) === 'licenca' ? 'Renovar · ' : 'Nova versão · ') + d.codigo : 'Editar · ' + d.codigo + ' (versão ' + base.versao + ')';
     qAbrir(titulo, qdFormHtml(d, modo, base), modo === 'dados' ? 'Salvar' : (d ? qdInterno(d) : qdTipo(qdUi.novoTipo || 'pop')[3] === 'interno') ? 'Salvar em elaboração' : 'Salvar e deixar vigente');
+    qdAtualizarTodos();
     if (!d || modo === 'dados') qdPreencherListasForm();
   }
   function qdLerDados(d, tipo, cat, g) {
@@ -22871,9 +22966,11 @@
   }
   // lista de requisitos normativos (quem revisa e aprova documentos)
   function qdEditarNormas() {
-    qdPergunta('', 'Requisitos normativos', '<p class="hint">Um por linha. Aparecem em “Requisitos normativos” de cada documento e no filtro da lista mestra.</p><label>Requisitos<textarea id="qd-normas" rows="9" maxlength="3000">' + escapeHtml(qdNormas().join('\n')) + '</textarea></label>', 'Salvar', function() {
-      var l = String((document.getElementById('qd-normas') || {}).value || '').split(/\n/).map(function(x) { return x.trim(); }).filter(Boolean).filter(function(x, i, a) { return a.indexOf(x) === i; }).slice(0, 60);
+    qdPergunta('', 'Requisitos normativos', '<p class="hint">Um por linha (pode colar uma lista inteira, até ' + QD_NORMAS_MAX + '). Aparecem em “Requisitos normativos” de cada documento e no filtro da lista mestra. Quem elabora documentos também inclui referências novas no próprio formulário do documento; aqui você tira, corrige e muda a ordem.</p><label>Requisitos (' + qdNormas().length + ')<textarea id="qd-normas" rows="14" maxlength="40000">' + escapeHtml(qdNormas().join('\n')) + '</textarea></label>', 'Salvar', function() {
+      var l = [], chaves = [];
+      String((document.getElementById('qd-normas') || {}).value || '').split(/\n/).map(qdNormaLimpa).filter(Boolean).forEach(function(x) { var k = qdNormaChave(x); if (chaves.indexOf(k) < 0) { chaves.push(k); l.push(x.slice(0, 120)); } });
       if (!l.length) { qErro('Deixe pelo menos um requisito.'); return null; }
+      if (l.length > QD_NORMAS_MAX) { qErro('A lista pode ter até ' + QD_NORMAS_MAX + ' requisitos (tem ' + l.length + ').'); return null; }
       qdAssinar('Requisitos normativos', function(ass) {
         qGravar([{ k: 'dcf', id: 'config', data: Object.assign({}, qdCfg(), { normas: l, atualizadoEm: new Date().toISOString(), atualizadoPor: ass }) }])
           .then(function() { showToast('Lista de requisitos salva.'); document.getElementById('btn-close-q-sheet').click(); renderQualidade(); }).catch(function(e) { console.error(e); qErro('Não foi possível salvar agora.'); });
@@ -23758,18 +23855,26 @@
       op.parentNode.querySelectorAll('.q-op-b').forEach(function(x) { x.setAttribute('aria-pressed', x === op ? 'true' : 'false'); });
       qAtualizarItem(op.closest('.q-it')); return;
     }
+    var todos = e.target.closest('[data-qd-todos]');
+    if (todos) { qdMarcarTodos(todos); return; }
+    if (e.target.closest('[data-qd-f="norma-incluir"]')) { qdIncluirNormasForm(); return; }
     var b = e.target.closest('[data-q]');
     if (!b) return;
     if (b.dataset.q === 'tudo-c') { qForm.querySelectorAll('.q-op-b.q-c').forEach(function(x) { x.click(); }); return; }
     if (b.dataset.q === 'conf') { b.parentNode.querySelectorAll('.seg-btn').forEach(function(x) { var on = x === b; x.classList.toggle('active', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); }); return; }
     if (b.dataset.q === 'ver-nc') { abrirQNc(b.dataset.id); return; }
   });
+  qForm.addEventListener('keydown', function(e) {
+    if (e.target.id === 'qd-norma-nova' && e.key === 'Enter') { e.preventDefault(); qdIncluirNormasForm(); }
+  });
   qForm.addEventListener('input', function(e) {
+    if (e.target.id === 'qd-norma-nova') { qdFiltrarNormas(e.target.value); return; }
     if (e.target.classList.contains('q-num') || e.target.classList.contains('q-cod')) qAtualizarItem(e.target.closest('.q-it'));
     if (qUi.sheet && qUi.sheet.modo === 'rec' && /^(q-qtd|q-def|q-un)$/.test(e.target.id)) qSugerirResultado();
   });
   qForm.addEventListener('change', function(e) {
     if (!qUi.sheet) return;
+    if (/\bqd-(ler-area|ler-pessoa|funcao)\b/.test(e.target.className || '')) qdAtualizarTodos();
     if (qUi.sheet.modo === 'rec') { if (e.target.id === 'q-res') qUi.sheet.resManual = true; if (/^(q-ins|q-ins-grupo|q-res)$/.test(e.target.id)) qAtualizarRec(); }
     if (qUi.sheet.modo === 'chk' && e.target.id === 'q-tipo') { qUi.sheet.tipo = e.target.value; qUi.sheet.itens = qItensDe(e.target.value); qRenderItensChk(); if (e.target.value === 'garrafoes') document.getElementById('q-linha').value = 'retornavel'; }
     if (qUi.sheet.modo === 'ana' && e.target.id === 'q-plano') qRenderParams();
