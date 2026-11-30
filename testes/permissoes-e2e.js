@@ -97,7 +97,7 @@ const USU = (ref) => fake.USUARIOS.find((u) => u.ref === ref);
   await pag.click('#btn-ger-cancel');
   await clicar('[data-pp="grupo"][data-g="assina"]');
   await pag.waitForTimeout(200);
-  conf(await pag.$$eval('#pp-tabela .pp-h', (l) => l.length) === 7, 'filtro Assinaturas: 7 colunas');
+  conf(await pag.$$eval('#pp-tabela .pp-h', (l) => l.length) === 9, 'filtro Assinaturas: 9 colunas (com as duas da aprovação da Qualidade)');
   await clicar('[data-pp="grupo"][data-g=""]');
   await pag.fill('#pp-busca', 'conferente');
   await pag.waitForTimeout(200);

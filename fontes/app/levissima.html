@@ -2148,6 +2148,13 @@
   .mod-nivel:last-of-type { border-bottom: 0; }
   .mod-nivel select { width: auto; min-width: 140px; }
   .acesso-sub { margin: 18px 0 6px; font-size: 0.875rem; font-weight: 700; }
+  /* Tarefas e aprovação da Qualidade (30/11/2026) */
+  .tf-item.urgente { border-left: 3px solid var(--danger); }
+  .tf-desc { white-space: normal; font-size: 0.875rem; margin: 6px 0 10px; }
+  .tf-acoes { flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .tf-area .qd-checks { margin-bottom: 6px; }
+  .q-aprov .section-head { margin-bottom: 4px; }
+  .q-aprov-ficha p { margin: 4px 0; }
   /* Painel de permissões (26/11/2026) */
   .pp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 8px 0 10px; }
   .pp-card { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--card); }
@@ -2385,6 +2392,7 @@
       <button type="button" class="seg-btn" data-tab="brindes"><span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8M12 8c-1.5-3-5-3.5-5-1.2C7 8 9.5 8 12 8zM12 8c1.5-3 5-3.5 5-1.2C17 8 14.5 8 12 8z"/></svg></span><span class="tab-txt">Brindes e presentes</span></button>
       <button type="button" class="seg-btn" data-tab="canhotos"><span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l3 3v15H6z"/><path d="M9 8h6M9 11.5h6"/><path d="M9.5 16.5l1.8 1.8 3.7-3.7"/></svg></span><span class="tab-txt">Canhotos</span></button>
       <button type="button" class="seg-btn" data-tab="minhaagenda"><span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><circle cx="12" cy="15" r="2"/></svg></span><span class="tab-txt">Minha agenda</span></button>
+      <button type="button" class="seg-btn" data-tab="tarefas"><span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8l1.5 1.5L12 7M8 14l1.5 1.5L12 13M14 8h3M14 14h3"/></svg></span><span class="tab-txt">Tarefas</span></button>
       <button type="button" class="seg-btn" data-tab="chat"><span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></svg></span><span class="tab-txt">Chat</span></button>
       <button type="button" class="seg-btn" data-tab="solicitacoes"><span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/></svg></span><span class="tab-txt">Solicitações</span></button>
       <button type="button" class="seg-btn" data-tab="ti"><span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg></span><span class="tab-txt">TI</span></button>
@@ -2700,6 +2708,9 @@
   </div>
   <div class="tab-panel hidden" id="tab-minhaagenda">
     <div id="ag2-conteudo"></div>
+  </div>
+  <div class="tab-panel hidden" id="tab-tarefas">
+    <div id="tf-conteudo"></div>
   </div>
   <div class="tab-panel hidden" id="tab-chat">
     <div id="chat-conteudo"></div>
@@ -3730,6 +3741,8 @@
         <label class="check"><input type="checkbox" id="f-equipe-log" /> Programa a logística dos caminhões (ok da logística)</label>
         <label class="check"><input type="checkbox" id="f-equipe-gestao" /> Diretoria / gestão (reserva a sala Levíssima Protein)</label>
         <label class="check"><input type="checkbox" id="f-equipe-qual" /> Qualidade (assina inspeções, checklists de linha e análises)</label>
+        <label class="check sub-campo"><input type="checkbox" id="f-equipe-qual-aprovacao" /> Os lançamentos dela na Qualidade <b>precisam de aprovação</b> <span class="opt">(ficam “aguardando aprovação” até quem aprova aprovar)</span></label>
+        <label class="check"><input type="checkbox" id="f-equipe-qual-aprova" /> <b>Aprova os lançamentos da Qualidade</b> <span class="opt">(de quem precisa de aprovação: aprova ou devolve com o motivo)</span></label>
         <label class="check"><input type="checkbox" id="f-equipe-lab-valida" /> Laboratório: <b>valida resultados</b> <span class="opt">(não valida o que ela mesma lançou ou corrigiu)</span></label>
         <label class="check"><input type="checkbox" id="f-equipe-lab-gerencia" /> <b>Gerência da Qualidade</b> no laboratório <span class="opt">(valida, altera o plano e decide o lote)</span></label>
         <label class="check"><input type="checkbox" id="f-equipe-lab-rt" /> <b>Responsável Técnica</b> <span class="opt">(valida, altera o plano e decide o lote)</span></label>
@@ -8413,7 +8426,7 @@
   }, 60000);
 
   // ---------- abas do escritório ----------
-  var TABS = ['inicio', 'cargas', 'paletes', 'estoque', 'pcp', 'producao', 'materia', 'agenda', 'salas', 'qualidade', 'metas', 'vendas', 'compras', 'antecipacoes', 'prodexternas', 'trocas', 'marketing', 'producaohora', 'brindes', 'canhotos', 'minhaagenda', 'chat', 'solicitacoes', 'ti', 'predial', 'organograma', 'cadastros', 'rh', 'fretes', 'pesquisas'];
+  var TABS = ['inicio', 'cargas', 'paletes', 'estoque', 'pcp', 'producao', 'materia', 'agenda', 'salas', 'qualidade', 'metas', 'vendas', 'compras', 'antecipacoes', 'prodexternas', 'trocas', 'marketing', 'producaohora', 'brindes', 'canhotos', 'minhaagenda', 'tarefas', 'chat', 'solicitacoes', 'ti', 'predial', 'organograma', 'cadastros', 'rh', 'fretes', 'pesquisas'];
   var ABAS_COMUNICACAO = ['minhaagenda', 'chat', 'solicitacoes']; // todo mundo do escritório tem (19 e 20/10/2026)
   var ABAS_CHAMADOS = ['ti', 'predial']; // chamados para a TI e a manutenção predial: todo mundo abre (09/11/2026)
   // Organograma (20/10/2026): escondido de todos; a senha mestre marca em Cadastros › Equipe com senha quem vê a aba
@@ -8453,13 +8466,13 @@
       var escolhidas = (session.modulos || []).indexOf('abas') >= 0;
       // PCP (03/11/2026): quem tem a aba Produção (as ordens) vê também o PCP, logo antes dela
       return pcpComAba(['inicio'].concat(ABAS_EQUIPE.filter(function(a) { return !escolhidas || temPermissao('aba:' + a[0]); }).map(function(a) { return a[0]; }))
-        .concat(podeVerCanhotos() ? ['canhotos'] : []).concat(mode === 'db' ? ABAS_COMUNICACAO : []).concat(ABAS_CHAMADOS).concat(podeVerOrganograma() ? ['organograma'] : []).concat(podeVerBrindes() ? ['brindes'] : []).concat(podeVerMarketing() ? ['marketing'] : []).concat(podeVerVendas() ? ['vendas'] : [])
+        .concat(podeVerCanhotos() ? ['canhotos'] : []).concat(mode === 'db' ? ABAS_COMUNICACAO : []).concat(podeVerTarefas() ? ['tarefas'] : []).concat(ABAS_CHAMADOS).concat(podeVerOrganograma() ? ['organograma'] : []).concat(podeVerBrindes() ? ['brindes'] : []).concat(podeVerMarketing() ? ['marketing'] : []).concat(podeVerVendas() ? ['vendas'] : [])
         .concat(podeVerAntecipacoes() ? ['antecipacoes'] : []).concat(podeVerProdExt() ? ['prodexternas'] : [])
         .concat(escolhidas && !temPermissao('aba:producao') && podeVerLancProducao() ? ['producao'] : [])
         .concat(ABAS_OPCIONAIS.filter(function(a) { return veAbaOpcional(a[0]); }).map(function(a) { return a[0]; })));
     }
     var org = podeVerOrganograma(), brd = podeVerBrindes(), vds = podeVerVendas();
-    return (mode === 'db' ? TABS : TABS.filter(function(t) { return t !== 'canhotos' && ABAS_COMUNICACAO.indexOf(t) < 0; })).filter(function(t) { return (t !== 'organograma' || org) && (t !== 'brindes' || brd) && (t !== 'vendas' || vds) && t !== 'producaohora'; });
+    return (mode === 'db' ? TABS : TABS.filter(function(t) { return t !== 'canhotos' && t !== 'tarefas' && ABAS_COMUNICACAO.indexOf(t) < 0; })).filter(function(t) { return (t !== 'organograma' || org) && (t !== 'brindes' || brd) && (t !== 'vendas' || vds) && t !== 'producaohora'; });
   }
   function abaPadrao(permitidas) { return permitidas.indexOf('inicio') >= 0 ? 'inicio' : permitidas.indexOf('cargas') >= 0 ? 'cargas' : permitidas[0]; }
   function applyTab() {
@@ -8501,6 +8514,7 @@
     if (ui.tab === 'ti') renderChamados('ti', 'ch-conteudo-ti');
     if (ui.tab === 'predial') renderChamados('predial', 'ch-conteudo-predial');
     if (ui.tab === 'brindes') renderBrindes();
+    if (ui.tab === 'tarefas') renderTarefas();
     if (ui.tab === 'producaohora') renderProducaoHora();
     if (ui.tab !== 'chat' && ui.tab !== 'solicitacoes') chat.montada = '';
     if (ui.tab === 'chat' || ui.tab === 'solicitacoes' || ui.tab === 'minhaagenda') { ligarComunicacao(); carregarPessoasChat(); }
@@ -20744,6 +20758,7 @@
     });
   }
   function qGravar(ops) {
+    qAprovCarimbar(ops);
     if (mode === 'db' && db) {
       var b = db.batch();
       ops.forEach(function(o) {
@@ -20789,7 +20804,101 @@
     if (!eu) { qNega(Q_SO_QUALIDADE); return; }
     if (Date.now() < qAssinarAte) return; // dois toques seguidos: salva uma vez só
     qAssinarAte = Date.now() + 1500;
+    qAprovPend = eu.qualAprovacao ? { em: Date.now(), m: eu } : null; // o que ela gravar agora fica "aguardando aprovação"
     feito({ nome: eu.nome, id: eu.id });
+  }
+  // ----- aprovação dos lançamentos (pedido de 30/11/2026) -----
+  // Quem tem a marca "Os lançamentos dela na Qualidade precisam de aprovação" lança normalmente (vale na hora), e o
+  // registro (inspeção, checklist de linha, análise, NC) fica "aguardando aprovação" até alguém com "Aprova os
+  // lançamentos da Qualidade" aprovar ou devolver com o motivo; devolvido, quem lançou corrige e reenvia dizendo o que
+  // corrigiu. O resultado do laboratório já passa pela validação de outra pessoa (Laboratório: valida) e o documento
+  // pela revisão e aprovação; continuam como estão. Fica no campo aprovacao do registro (com o histórico em hist).
+  var qAprovPend = null, Q_APROV_K = ['rec', 'chk', 'ana', 'nc'];
+  var Q_APROV_NOME = { rec: 'Inspeção de recebimento', chk: 'Checklist de linha', ana: 'Análise', nc: 'Não conformidade' };
+  function qAprovCarimbar(ops) {
+    var p = qAprovPend;
+    qAprovPend = null;
+    if (!p || Date.now() - p.em > 15000) return;
+    var agora = new Date().toISOString();
+    ops.forEach(function(o) {
+      if (Q_APROV_K.indexOf(o.k) < 0) return;
+      var antes = o.id ? (qual[o.k] || []).find(function(x) { return x.id === o.id; }) : null, hist = (antes && antes.aprovacao && antes.aprovacao.hist) || [];
+      o.data = Object.assign({}, o.data, { aprovacao: { status: 'pendente', pedidaPor: p.m.nome, pedidaPorId: p.m.id, pedidaEm: agora, hist: hist.concat([{ acao: antes ? 'alterou' : 'lancou', por: p.m.nome, porId: p.m.id, em: agora }]) } });
+    });
+  }
+  function qEuAprova() { var m = session && session.role === 'equipe' ? meuMembro() : null; return m && m.qualAprova ? m : null; }
+  function qAprovPendentes() {
+    var l = [];
+    Q_APROV_K.forEach(function(k) { (qual[k] || []).forEach(function(r) { if (r.aprovacao && r.aprovacao.status === 'pendente') l.push({ k: k, r: r }); }); });
+    return l.sort(function(a, b) { return String(a.r.aprovacao.pedidaEm || '').localeCompare(String(b.r.aprovacao.pedidaEm || '')); });
+  }
+  function qAprovDevolvidos(id) {
+    var l = [];
+    Q_APROV_K.forEach(function(k) { (qual[k] || []).forEach(function(r) { if (r.aprovacao && r.aprovacao.status === 'devolvida' && (!id || r.aprovacao.pedidaPorId === id)) l.push({ k: k, r: r }); }); });
+    return l;
+  }
+  function qAprovResumo(k, r) {
+    if (k === 'nc') return 'NC nº ' + r.numero + ' · ' + (r.descricao || '');
+    if (k === 'chk') { var l = Q_LINHAS.find(function(x) { return x.id === r.linha; }); return ((Q_CHECK_TIPOS[r.tipo] || {}).curto || 'Checklist') + ' · ' + (l ? l.nome : r.linha || '') + (r.hora ? ' · ' + r.hora : ''); }
+    if (k === 'ana') { var p = qAnalises(true).find(function(x) { return x.id === r.planoId; }); return 'Análise · ' + (p ? p.nome : r.planoId || ''); }
+    return 'Recebimento · ' + (r.insumoNome || '');
+  }
+  function qAprovChip(r) {
+    var a = r && r.aprovacao;
+    if (!a) return '';
+    return a.status === 'pendente' ? '<span class="q-chip aviso">aguardando aprovação</span>' : a.status === 'devolvida' ? '<span class="q-chip falta">devolvido</span>' : '<span class="q-chip ok">aprovado</span>';
+  }
+  function qAprovItem(x, txt) {
+    var a = x.r.aprovacao;
+    return '<button type="button" class="driver-row q-item" data-q="' + (x.k === 'nc' ? 'ver-nc' : 'ver') + '" data-k="' + x.k + '" data-id="' + escapeHtml(x.r.id) + '"><span class="driver-name">' + escapeHtml(qAprovResumo(x.k, x.r)) +
+      '<span class="driver-sub">' + escapeHtml(txt(a)) + '</span></span>' + qAprovChip(x.r) + '</button>';
+  }
+  // no topo da aba: para quem aprova, o que espera; para quem lançou, o que voltou
+  function qAprovBlocoHtml() {
+    var h = '', eu = session && session.role === 'equipe' ? meuMembro() : null;
+    if (qEuAprova() || (session && session.role === 'admin')) {
+      var pend = qAprovPendentes();
+      if (pend.length) h += '<section class="drivers-admin q-aprov"><div class="section-head"><h2 class="section-title">Para aprovar</h2><span class="count-chip">' + pend.length + '</span></div>' +
+        '<p class="hint">Lançamentos de quem precisa de aprovação. Abra, confira e aprove ou devolva com o motivo.</p>' +
+        pend.map(function(x) { return qAprovItem(x, function(a) { return 'lançado por ' + (a.pedidaPor || '—') + ' em ' + formatDateTimeBR(a.pedidaEm); }); }).join('') + '</section>';
+    }
+    if (eu && eu.qualAprovacao) {
+      var dev = qAprovDevolvidos(eu.id);
+      if (dev.length) h += '<section class="drivers-admin q-aprov dev"><div class="section-head"><h2 class="section-title">Devolvidos para corrigir</h2><span class="count-chip">' + dev.length + '</span></div>' +
+        dev.map(function(x) { return qAprovItem(x, function(a) { return 'devolvido por ' + (a.por || '—') + ': ' + (a.motivo || ''); }); }).join('') + '</section>';
+    }
+    return h;
+  }
+  // na ficha do registro: a situação e os botões
+  function qAprovSecaoHtml(k, r) {
+    var a = r && r.aprovacao;
+    if (!a) return '';
+    var eu = session && session.role === 'equipe' ? meuMembro() : null, h = '<fieldset class="ph-grupo q-aprov-ficha"><legend>Aprovação</legend>';
+    var hist = (a.hist || []).map(function(x) { return escapeHtml(formatDateTimeBR(x.em) + ' · ' + ({ lancou: 'lançou', alterou: 'alterou', aprovou: 'aprovou', devolveu: 'devolveu', corrigiu: 'corrigiu e reenviou' }[x.acao] || x.acao) + ' · ' + (x.por || '') + (x.texto ? ': ' + x.texto : '')); }).join('<br>');
+    h += '<p>' + qAprovChip(r) + ' ' + (a.status === 'aprovada' ? 'Aprovado por <b>' + escapeHtml(a.por || '') + '</b> em ' + escapeHtml(formatDateTimeBR(a.em)) + '.' : a.status === 'devolvida' ? 'Devolvido por <b>' + escapeHtml(a.por || '') + '</b>: ' + escapeHtml(a.motivo || '') : 'Lançado por <b>' + escapeHtml(a.pedidaPor || '') + '</b>, aguardando quem aprova.') + '</p>';
+    if (hist) h += '<p class="field-hint">' + hist + '</p>';
+    var podeAprovar = (qEuAprova() || (session && session.role === 'admin')) && a.status === 'pendente' && nivelDaAba('qualidade') !== 'ver' && !(eu && eu.id === a.pedidaPorId);
+    if (podeAprovar) h += '<label>Motivo <span class="opt">(para devolver)</span><input type="text" id="q-aprov-motivo" maxlength="200" autocomplete="off" /></label>' +
+      '<div class="q-topo"><button type="button" class="btn btn-primary btn-sm" data-q="aprov-ok" data-k="' + k + '" data-id="' + escapeHtml(r.id) + '">Aprovar</button><button type="button" class="btn btn-secondary btn-sm" data-q="aprov-dev" data-k="' + k + '" data-id="' + escapeHtml(r.id) + '">Devolver</button></div>';
+    if (eu && a.status === 'devolvida' && a.pedidaPorId === eu.id) h += '<label>O que foi corrigido <span class="req">*</span><input type="text" id="q-aprov-corr" maxlength="200" autocomplete="off" /></label>' +
+      '<div class="q-topo"><button type="button" class="btn btn-primary btn-sm" data-q="aprov-reenv" data-k="' + k + '" data-id="' + escapeHtml(r.id) + '">Reenviar para aprovação</button></div>';
+    return h + '<p class="form-error hidden" id="q-aprov-erro"></p></fieldset>';
+  }
+  function qAprovAgir(acao, k, id) {
+    var r = (qual[k] || []).find(function(x) { return x.id === id; });
+    if (!r || !r.aprovacao) return;
+    var erro = function(msg) { var e = document.getElementById('q-aprov-erro'); if (e) { e.textContent = msg; e.classList.remove('hidden'); } };
+    var eu = session && session.role === 'equipe' ? meuMembro() : null, quem = eu ? { nome: eu.nome, id: eu.id } : { nome: quemSessao() || 'Senha mestre', id: '' };
+    var agora = new Date().toISOString(), a = Object.assign({}, r.aprovacao), hist = (a.hist || []).slice(), txt = '';
+    if (acao === 'aprov-dev') { txt = ((document.getElementById('q-aprov-motivo') || {}).value || '').trim(); if (txt.length < 3) return erro('Escreva o motivo da devolução.'); }
+    if (acao === 'aprov-reenv') { txt = ((document.getElementById('q-aprov-corr') || {}).value || '').trim(); if (txt.length < 3) return erro('Escreva o que foi corrigido.'); }
+    if (acao === 'aprov-ok') { a.status = 'aprovada'; a.por = quem.nome; a.porId = quem.id; a.em = agora; delete a.motivo; hist.push({ acao: 'aprovou', por: quem.nome, porId: quem.id, em: agora }); }
+    else if (acao === 'aprov-dev') { a.status = 'devolvida'; a.por = quem.nome; a.porId = quem.id; a.em = agora; a.motivo = txt; hist.push({ acao: 'devolveu', por: quem.nome, porId: quem.id, em: agora, texto: txt }); }
+    else { a.status = 'pendente'; a.pedidaEm = agora; delete a.por; delete a.porId; delete a.em; delete a.motivo; hist.push({ acao: 'corrigiu', por: quem.nome, porId: quem.id, em: agora, texto: txt }); }
+    a.hist = hist;
+    var feito = function() { qFechar(); renderQualidade(); renderTabQualidadeBadge(); showToast(acao === 'aprov-ok' ? 'Aprovado.' : acao === 'aprov-dev' ? 'Devolvido para corrigir.' : 'Reenviado para aprovação.'); };
+    if (mode === 'db' && db) db.collection(Q_COL[k]).doc(id).update({ aprovacao: a, atualizadoEm: agora }).then(feito).catch(function(e) { console.error('aprovacao', e); erro('Não foi possível gravar agora. Tente de novo.'); });
+    else qGravar([{ op: 'update', k: k, id: id, data: { aprovacao: a } }]).then(feito);
   }
   function qHoraAgora() { var n = new Date(); return String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0'); }
   function qDiasDesde(iso) { if (!iso) return Infinity; return Math.round((Date.parse(todayIso() + 'T12:00:00') - Date.parse(String(iso).slice(0, 10) + 'T12:00:00')) / 86400000); }
@@ -20828,6 +20937,9 @@
     var b = document.querySelector('#admin-tabs .seg-btn[data-tab="qualidade"]');
     if (!b) return;
     var n = session ? qPendencias().total + qdSeloQtd() : 0;
+    if (session && (qEuAprova() || session.role === 'admin')) n += qAprovPendentes().length;
+    var euQ = session && session.role === 'equipe' ? meuMembro() : null;
+    if (euQ && euQ.qualAprovacao) n += qAprovDevolvidos(euQ.id).length;
     seloAba(b, n, 'Pendências da qualidade');
   }
 
@@ -20841,7 +20953,7 @@
     // checklists de linha continuam como estão configurados (qHtmlPlano fica guardada, sem botão)
     if (qUi.area === 'rec' || qUi.area === 'plano') qUi.area = 'hoje';
     var f = { hoje: qHtmlHoje, linha: qHtmlLinha, ana: labHtml, nc: qHtmlNc, doc: qHtmlDoc }[qUi.area] || qHtmlHoje;
-    el.innerHTML = f();
+    el.innerHTML = qAprovBlocoHtml() + f();
     if (qUi.area === 'ana' && labUi.vista !== 'plano') labRenderLista();
   }
   function qCard(cor, titulo, num, sub, botao) {
@@ -20889,7 +21001,7 @@
       '<p class="hint">Todo insumo é inspecionado no recebimento (RDC 173/2006): itens comuns (veículo, embalagem, identificação, quantidade, laudo) e os do tipo de insumo, com a amostra sugerida pela NBR 5426. Aprovado, pode dar entrada no estoque de matéria-prima na hora; reprovado ou com restrição abre uma não conformidade.</p>' +
       qLista(qual.rec, function(r) {
         return '<button type="button" class="driver-row q-item" data-q="ver" data-k="rec" data-id="' + escapeHtml(r.id) + '"><span class="driver-name">' + escapeHtml(r.insumoNome || '—') +
-          '<span class="driver-sub">' + escapeHtml([formatDateBR(r.data), r.fornecedor, r.nf ? 'NF ' + r.nf : '', r.loteFornecedor ? 'lote ' + r.loteFornecedor : '', r.por].filter(Boolean).join(' · ')) + '</span></span>' + qResultadoChip(r.resultado) + '</button>';
+          '<span class="driver-sub">' + escapeHtml([formatDateBR(r.data), r.fornecedor, r.nf ? 'NF ' + r.nf : '', r.loteFornecedor ? 'lote ' + r.loteFornecedor : '', r.por].filter(Boolean).join(' · ')) + '</span></span>' + qAprovChip(r) + qResultadoChip(r.resultado) + '</button>';
       }, 'Nenhuma inspeção de recebimento lançada.');
   }
   function qHtmlLinha() {
@@ -20898,7 +21010,7 @@
       qLista(qual.chk, function(c) {
         var l = Q_LINHAS.find(function(x) { return x.id === c.linha; });
         return '<button type="button" class="driver-row q-item" data-q="ver" data-k="chk" data-id="' + escapeHtml(c.id) + '"><span class="driver-name">' + escapeHtml((Q_CHECK_TIPOS[c.tipo] || {}).curto || c.tipo) + ' · ' + escapeHtml(l ? l.nome : c.linha) +
-          '<span class="driver-sub">' + escapeHtml([formatDateBR(c.data) + ' ' + (c.hora || ''), c.turno, c.produto, c.lote ? 'lote ' + c.lote : '', c.por].filter(Boolean).join(' · ')) + '</span></span>' + qResultadoChip(c.resultado) + '</button>';
+          '<span class="driver-sub">' + escapeHtml([formatDateBR(c.data) + ' ' + (c.hora || ''), c.turno, c.produto, c.lote ? 'lote ' + c.lote : '', c.por].filter(Boolean).join(' · ')) + '</span></span>' + qAprovChip(c) + qResultadoChip(c.resultado) + '</button>';
       }, 'Nenhum checklist de linha lançado.');
   }
   function qHtmlAna() {
@@ -20918,7 +21030,7 @@
         var venc = n.status !== 'encerrada' && n.prazo && n.prazo < todayIso();
         return '<button type="button" class="driver-row q-item" data-q="ver-nc" data-id="' + escapeHtml(n.id) + '"><span class="driver-name">NC nº ' + n.numero + ' · ' + escapeHtml(n.descricao || '—') +
           '<span class="driver-sub">' + escapeHtml([Q_ORIGENS[n.origem] || n.origem, formatDateBR(n.data), n.responsavel ? 'resp. ' + n.responsavel : '', n.prazo ? 'prazo ' + formatDateBR(n.prazo) : ''].filter(Boolean).join(' · ')) + (venc ? ' · <b class="alerta">prazo vencido</b>' : '') + '</span></span>' +
-          '<span class="q-chip ' + (n.status === 'encerrada' ? 'ok' : venc ? 'falta' : 'aviso') + '">' + escapeHtml(Q_STATUS_NC[n.status] || n.status) + '</span></button>';
+          qAprovChip(n) + '<span class="q-chip ' + (n.status === 'encerrada' ? 'ok' : venc ? 'falta' : 'aviso') + '">' + escapeHtml(Q_STATUS_NC[n.status] || n.status) + '</span></button>';
       }, 'Nenhuma não conformidade registrada.');
   }
   function qHtmlPlano() {
@@ -22389,6 +22501,7 @@
     h += qdLiEu(d) && eu ? '<p class="hint">✓ Você já confirmou a leitura desta versão.</p>' : esperoEu || !eu ? '<button type="button" class="btn btn-primary btn-sm" data-qd="li" data-id="' + escapeHtml(d.id) + '">Li e entendi</button>' : '';
     if (s.lista && s.faltam.length) h += '<details><summary>Faltam ler (' + s.faltam.length + ')</summary><ul class="qd-lista">' + s.faltam.map(function(m) { return '<li class="alerta">' + escapeHtml(qdNomeMembro(m)) + (m.area ? ' · ' + escapeHtml(m.area) : '') + '</li>'; }).join('') + '</ul></details>';
     if (s.leram.length) h += '<details><summary>Quem leu</summary><ul class="qd-lista">' + s.leram.slice().sort(function(a, b) { return String(a.nome).localeCompare(String(b.nome), 'pt-BR'); }).map(function(l) { return '<li>' + escapeHtml(l.nome) + ' · ' + escapeHtml(formatDateTimeBR(l.em)) + (l.origem === 'tablet' ? ' · no tablet' : '') + '</li>'; }).join('') + '</ul></details>';
+    h += tfDoDocumentoHtml(d.id); // quem acompanha a aplicação (tarefas, 30/11/2026)
     return h + '</div>';
   }
   function qdReciclagemHtml(d, lista) {
@@ -22637,6 +22750,9 @@
           '<fieldset class="qd-fs"><legend>Distribuição e leitura</legend><label class="check"><input type="checkbox" id="qd-leitura"' + (!d || d.leituraObrigatoria ? ' checked' : '') + ' /> Leitura obrigatória (“Li e entendi” em cada versão)</label>' +
           '<p class="field-hint">Quem precisa ler. Sem nada marcado, vale para todos com a aba Qualidade (sem a lista de quem falta).</p>' + qdTodosBtn('qd-ler-area', 'os setores') + '<div class="qd-checks">' + qdChecks('qd-ler-area', QD_AREAS_EQUIPE, areas) + '</div>' +
           '<details' + (pes.length ? ' open' : '') + '><summary>Pessoas</summary>' + qdTodosBtn('qd-ler-pessoa', 'as pessoas') + '<div class="qd-checks">' + qdChecks('qd-ler-pessoa', equipe.slice().sort(function(a, b) { return qdNomeMembro(a).localeCompare(qdNomeMembro(b), 'pt-BR'); }).map(function(m) { return { v: m.id, n: qdNomeMembro(m) + (m.area ? ' · ' + m.area : '') }; }), pes) + '</div></details>' +
+          // quem acompanha a aplicação (30/11/2026): cada pessoa marcada recebe a tarefa de acompanhar a versão vigente
+          '<details' + ((d && d.acompanham || []).length ? ' open' : '') + '><summary>Acompanham a aplicação (tarefa)</summary><p class="field-hint">Além de ler, a pessoa recebe uma tarefa (aba Tarefas) para acompanhar a aplicação de cada versão vigente: registra o andamento e conclui.</p><div class="qd-checks">' +
+            qdChecks('qd-acomp-pessoa', equipe.slice().sort(function(a, b) { return qdNomeMembro(a).localeCompare(qdNomeMembro(b), 'pt-BR'); }).map(function(m) { return { v: m.id, n: qdNomeMembro(m) + (m.area ? ' · ' + m.area : '') }; }), (d && d.acompanham || []).map(function(p) { return p.id; })) + '</div></details>' +
           '<p class="acesso-titulo">Reciclagem no RH (funções)</p><p class="field-hint">Cada versão nova pede a reciclagem destas funções (lista de presença) e o registro vai para o cadastro de cada funcionário.</p>' + qdTodosBtn('qd-funcao', 'as funções') + '<div class="qd-checks" id="qd-funcoes">' + qdFuncoesHtml(qUi.sheet.selFuncoes) + '</div></fieldset>';
         if (qdEhRegistro(tipo)) {
           var rg = d && d.registro || {};
@@ -22728,6 +22844,7 @@
     if (cat === 'interno') {
       dados.revisaoMeses = Math.max(1, Math.round(Number(g('qd-rev')) || 12)); dados.leituraObrigatoria = document.getElementById('qd-leitura').checked;
       dados.leitores = { areas: marcados('qd-ler-area').map(function(x) { return x.value; }), pessoas: marcados('qd-ler-pessoa').map(function(x) { return { id: x.value, nome: x.dataset.nome.replace(/ · .*$/, '') }; }) };
+      dados.acompanham = marcados('qd-acomp-pessoa').map(function(x) { return { id: x.value, nome: x.dataset.nome.replace(/ · .*$/, '') }; });
       var fEl = document.getElementById('qd-funcoes');
       dados.funcoesRH = fEl && fEl.querySelector('.qd-funcao') ? marcados('qd-funcao').map(function(x) { return x.value; }) : (d && d.funcoesRH) || [];
       if (qdEhRegistro(tipo)) {
@@ -22746,7 +22863,7 @@
     if (modo === 'dados') {
       return new Promise(function(res) {
         var assinar = qdPodeGerir() ? qdAssinar : qdAssinarElaborador;
-        assinar('Dados · ' + d.codigo, function() { var nd = Object.assign({}, d, dados, { atualizadoEm: agora }); delete nd.id; qdGravar(d.id, nd).then(function() { showToast('Dados do documento salvos.'); res(); qdAbrirDoc(d.id); }).catch(qdFalha()); });
+        assinar('Dados · ' + d.codigo, function() { var nd = Object.assign({}, d, dados, { atualizadoEm: agora }); delete nd.id; qdGravar(d.id, nd).then(function() { showToast('Dados do documento salvos.'); tfDoDocumento(d.id, nd); res(); qdAbrirDoc(d.id); }).catch(qdFalha()); });
       });
     }
     var versao = Object.assign({}, base || {}, { versao: (base && base.versao) || 1 });
@@ -22839,6 +22956,7 @@
         if (d.vigente) novo.historico = (d.historico || []).concat([Object.assign({}, d.vigente, { substituidaEm: agora })]);
         novo.vigente = v; novo.rascunho = null; novo.versaoAtual = v.versao; novo.revisarEm = addMesesIso(todayIso(), Number(d.revisaoMeses) || 12); novo.atualizadoEm = agora;
         qdGravar(id, novo).then(function() {
+          tfDoDocumento(id, Object.assign({}, d, novo));
           var antigas = (d.copias || []).filter(function(c) { return !c.recolhidaEm; }).length;
           showToast(d.vigente ? 'Versão ' + v.versao + ' aprovada e publicada: substitui a versão ' + d.vigente.versao + ' na lista mestra.' + (antigas ? ' Recolha ' + (antigas === 1 ? 'a cópia impressa' : 'as ' + antigas + ' cópias impressas') + ' da versão anterior.' : '') + (d.leituraObrigatoria ? ' A leitura volta a ser pedida.' : '') : 'Versão ' + v.versao + ' aprovada e publicada na lista mestra.');
           qdAbrirDoc(id);
@@ -23723,7 +23841,7 @@
       '<div class="row-2"><label>Responsável<input type="text" id="q-respnc" maxlength="60" value="' + v('responsavel') + '"' + (enc ? ' disabled' : '') + ' /></label><label>Prazo<input type="date" id="q-prazo" value="' + v('prazo') + '"' + (enc ? ' disabled' : '') + ' /></label></div>' +
       '<label>Verificação da eficácia <span class="opt">(para encerrar)</span><input type="text" id="q-eficacia" maxlength="200" value="' + v('eficacia') + '"' + (enc ? ' disabled' : '') + ' placeholder="Como foi confirmado que resolveu" /></label>' +
       (n && n.ref ? '<p class="hint">Registro de origem: ' + escapeHtml(Q_ORIGENS[n.origem] || '') + ' de ' + escapeHtml(formatDateBR(n.data)) + '.</p>' : '') +
-      (enc ? '' : qRespHtml()), enc ? false : (n ? 'Salvar' : 'Abrir NC'));
+      qAprovSecaoHtml('nc', n) + (enc ? '' : qRespHtml()), enc ? false : (n ? 'Salvar' : 'Abrir NC'));
   }
   function salvarQNc() {
     var s = qUi.sheet, n = s.id ? qual.nc.find(function(x) { return x.id === s.id; }) : null;
@@ -23773,7 +23891,7 @@
       var v = r.respostas[it.id], val = r.valores && r.valores[it.id] != null ? ' · ' + r.valores[it.id] + (it.unidade ? ' ' + it.unidade : '') : '';
       return '<div class="q-ver-it ' + v + '"><span>' + escapeHtml(it.texto) + escapeHtml(val) + (r.acoes && r.acoes[it.id] ? '<small>Ação: ' + escapeHtml(r.acoes[it.id]) + '</small>' : '') + '</span><b>' + (v === 'c' ? 'C' : v === 'nc' ? 'NC' : 'N/A') + '</b></div>';
     }).join('');
-    qAbrir(titulo, '<div class="pedido-resumo">' + topo + '</div>' + (lista ? '<h3 class="q-plano-t">Itens</h3>' + lista : '') + (r.ncId ? '<button type="button" class="btn btn-secondary btn-sm" data-q="ver-nc" data-id="' + escapeHtml(r.ncId) + '">Ver a não conformidade</button>' : ''), false);
+    qAbrir(titulo, '<div class="pedido-resumo">' + topo + '</div>' + qAprovSecaoHtml(k, r) + (lista ? '<h3 class="q-plano-t">Itens</h3>' + lista : '') + (r.ncId ? '<button type="button" class="btn btn-secondary btn-sm" data-q="ver-nc" data-id="' + escapeHtml(r.ncId) + '">Ver a não conformidade</button>' : ''), false);
   }
   // ----- plano (senha mestre) -----
   function qSalvarPlano(patch, msg) {
@@ -23863,6 +23981,7 @@
     if (b.dataset.q === 'tudo-c') { qForm.querySelectorAll('.q-op-b.q-c').forEach(function(x) { x.click(); }); return; }
     if (b.dataset.q === 'conf') { b.parentNode.querySelectorAll('.seg-btn').forEach(function(x) { var on = x === b; x.classList.toggle('active', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); }); return; }
     if (b.dataset.q === 'ver-nc') { abrirQNc(b.dataset.id); return; }
+    if (b.dataset.q === 'aprov-ok' || b.dataset.q === 'aprov-dev' || b.dataset.q === 'aprov-reenv') { qAprovAgir(b.dataset.q, b.dataset.k, b.dataset.id); return; }
   });
   qForm.addEventListener('keydown', function(e) {
     if (e.target.id === 'qd-norma-nova' && e.key === 'Enter') { e.preventDefault(); qdIncluirNormasForm(); }
@@ -27718,6 +27837,7 @@
     { tab: 'qualidade', txt: 'Inspeção de recebimento', fn: function() { abrirQRec(); } },
     { tab: 'salas', txt: 'Reservar sala', fn: function() { abrirSalaNova('ph8', null, todayIso()); } },
     { tab: 'compras', txt: 'Pedido de compra', fn: function() { abrirPedidoCompra(); } },
+    { tab: 'tarefas', txt: 'Distribuir tarefa', fn: function() { tfAbrirNova(); }, mostra: function() { return tfPodeDistribuir(); } },
     { tab: 'ti', txt: 'Chamado para a TI', fn: function() { chAbrirNovo('ti'); } },
     { tab: 'predial', txt: 'Manutenção predial', fn: function() { chAbrirNovo('predial'); } },
     { tab: 'inicio', txt: 'Criar a minha senha', fn: function() { abrirCadastroSenha(); } }
@@ -28049,6 +28169,8 @@
     document.getElementById('f-equipe-log').checked = m ? !!m.logistica : false;
     document.getElementById('f-equipe-gestao').checked = m ? !!m.gestao : false;
     document.getElementById('f-equipe-qual').checked = m ? !!m.qualidade : false;
+    document.getElementById('f-equipe-qual-aprovacao').checked = m ? !!m.qualAprovacao : false;
+    document.getElementById('f-equipe-qual-aprova').checked = m ? !!m.qualAprova : false;
     document.getElementById('f-equipe-lab-valida').checked = !!(m && m.labValida);
     document.getElementById('f-equipe-lab-gerencia').checked = !!(m && m.labGerencia);
     document.getElementById('f-equipe-lab-rt').checked = !!(m && m.labRT);
@@ -28163,6 +28285,7 @@
     var permAxAntes = acessoDoMembro(membroAtual), permAntes = membroAtual ? permFoto(membroAtual, permAxAntes) : null; // histórico de permissões
     Promise.resolve().then(function() {
       var patch = { faturamento: fat, conferente: conf, financeiro: fin, logistica: logi, gestao: gest, qualidade: qualid, aprovaFrete: aprovF,
+        qualAprovacao: document.getElementById('f-equipe-qual-aprovacao').checked, qualAprova: document.getElementById('f-equipe-qual-aprova').checked,
         coordenador: coordS, setores: setoresS, compras: comprasS, aprovaCompra: aprovC, cargo: cargo, area: area,
         superiorId: superiorId, aniversario: anivD ? anivM + '-' + anivD : '', homenagens: homen, veOrganograma: document.getElementById('f-equipe-org').checked,
         veBrindes: document.getElementById('f-equipe-brindes').checked, veMarketing: document.getElementById('f-equipe-mkt').checked, veVendas: document.getElementById('f-equipe-vendas').checked, veAntecipacoes: document.getElementById('f-equipe-antecip').checked, veProdExternas: document.getElementById('f-equipe-prodext').checked, atendeTi: document.getElementById('f-equipe-atende-ti').checked, atendePredial: document.getElementById('f-equipe-atende-predial').checked, veLancProducao: document.getElementById('f-equipe-lanc-prod').checked, confirmaProducao: document.getElementById('f-equipe-conf-prod').checked, configuraPcp: document.getElementById('f-equipe-cfg-pcp').checked, editaOpConcluida: document.getElementById('f-equipe-op-concl').checked,
@@ -29171,6 +29294,8 @@
     ['logistica', 'assina', 'Logística', 'Programa a logística dos caminhões', 'Ok da logística'],
     ['gestao', 'assina', 'Gestão', 'Diretoria / gestão', 'Reserva a sala Levíssima Protein'],
     ['qualidade', 'assina', 'Qualidade', 'Qualidade', 'Assina inspeções, checklists de linha e análises'],
+    ['qualAprova', 'assina', 'Aprova Qualidade', 'Aprova os lançamentos da Qualidade', 'Aprova ou devolve (com o motivo) o que quem precisa de aprovação lança na Qualidade'],
+    ['qualAprovacao', 'assina', 'Precisa aprovação', 'Lançamentos na Qualidade precisam de aprovação', 'O que lança na Qualidade fica “aguardando aprovação” até alguém que aprova aprovar'],
     ['aprovaFrete', 'assina', 'Aprova frete', 'Aprova frete com valor editado', 'Frete diferente da tabela', true],
     ['coordenador', 'compras', 'Autoriza pedidos', 'Autoriza pedidos de compra antes da cotação', 'Dos setores marcados no perfil (em branco: os da área)', false, permCargoEtapa('coord')],
     ['compras', 'compras', 'Cotações', 'Assistente de compras (faz as cotações)', 'Lança as cotações e marca como comprado', false, permCargoEtapa('cotacao')],
@@ -29248,7 +29373,7 @@
     var cols = permColunas(), sem = [], sens = [];
     cols.forEach(function(c) {
       var quem = pess.filter(function(p) { return permValor(p.m, p.x, p.l, c).v; });
-      if (!quem.length && c.tipo === 'marca' && c.grupo !== 'perfil') sem.push(c.nome);
+      if (!quem.length && c.tipo === 'marca' && c.grupo !== 'perfil' && c.campo !== 'qualAprovacao') sem.push(c.nome);
       if (c.sens && quem.length) sens.push({ c: c, nomes: quem.map(function(p) { return primeiroNome(permNome(p.m)) + (permValor(p.m, p.x, p.l, c).fonte ? ' (pelo cargo)' : ''); }) });
     });
     var parados = pess.filter(function(p) { return p.x && permParado(p.uso, p.x.em); }).map(function(p) { return permNome(p.m) + (p.uso ? ' (usou ' + permData(p.uso) + ')' : ' (nunca usou)'); });
@@ -29561,6 +29686,282 @@
     var t = function(n) { return n === 'gerir' ? 'Gerencia' : n ? 'Usa' : '—'; };
     return MODULOS_FABRICA.map(function(m) { var na = nivelDe(a, m.id), nb = nivelDe(b, m.id); return na !== nb ? { f: 'Módulo ' + m.nome, de: t(na), para: t(nb) } : null; }).filter(Boolean);
   }
+
+  // =====================================================================================================
+  // TAREFAS (pedido de 30/11/2026): o gestor distribui tarefas para a equipe (em todo o app). Quem distribui: supervisor,
+  // coordenador, gerente e diretor (pelo cargo), a senha mestre e a diretoria; para quem: as pessoas da área do gestor
+  // (o diretor, a senha mestre e a diretoria: qualquer pessoa da equipe). Uma tarefa por pessoa, com o que fazer, o prazo
+  // e a prioridade. Quem recebe confirma que leu (“Li e entendi”), registra o andamento e conclui; quem distribuiu
+  // acompanha (nova, lida, em andamento, atrasada, concluída), altera, cancela ou reabre. Um documento da qualidade com
+  // “Acompanham a aplicação” cria a tarefa de acompanhar para cada pessoa marcada quando a versão fica vigente.
+  // Coleção tarefas: só quem distribuiu, quem recebeu, o diretor e a senha mestre/diretoria veem; o número, quem
+  // distribuiu e o que cada um pode mudar são conferidos no banco (migração 0067). Nada é apagado (cancelar com motivo).
+  var TF_COL = 'tarefas';
+  var tarefas = [], tfLigado = false;
+  var tfUi = { vista: 'minhas', filtro: 'abertas', busca: '' };
+  var TF_GESTORES = ['supervisor', 'coordenador', 'gerente', 'diretor'];
+  function tfEu() { return session && session.role === 'equipe' ? meuMembro() : null; }
+  function tfEuRef() { return minhaRef() || ''; }
+  function tfVeTudo() { if (!session) return false; if (session.role === 'admin') return true; var m = tfEu(); return !!(m && m.cargo === 'diretor'); }
+  function podeVerTarefas() { return !!session && mode === 'db' && (session.role === 'admin' || (session.role === 'equipe' && tfEuRef().indexOf('escritorio:') === 0)); }
+  function tfPodeDistribuir() { if (!session) return false; if (session.role === 'admin') return true; var m = tfEu(); return !!(m && TF_GESTORES.indexOf(m.cargo) >= 0); }
+  function tfPessoasPara() {
+    var m = tfEu(), todas = equipe.slice().sort(function(a, b) { return String(a.nomeCompleto || a.nome).localeCompare(String(b.nomeCompleto || b.nome), 'pt-BR'); });
+    if (tfVeTudo()) return todas;
+    if (!m) return [];
+    return todas.filter(function(x) { return x.id === m.id || (!!m.area && x.area === m.area); });
+  }
+  function tfMinha(t) { var m = tfEu(), r = tfEuRef(); return !!t.para && ((m && t.para.id === m.id) || (!!r && t.para.ref === r)); }
+  function tfDistribuiu(t) { var m = tfEu(), r = tfEuRef(); return !!t.de && ((!!r && t.de.ref === r) || (m && t.de.id === m.id)); }
+  function tfAberta(t) { return t.status === 'aberta' || t.status === 'andamento'; }
+  function tfAtrasada(t) { return tfAberta(t) && !!t.prazo && t.prazo < todayIso(); }
+  function tfSituacao(t) {
+    if (t.status === 'concluida') return ['ok', 'Concluída'];
+    if (t.status === 'cancelada') return ['', 'Cancelada'];
+    if (tfAtrasada(t)) return ['falta', 'Atrasada'];
+    if (t.status === 'andamento') return ['aviso', 'Em andamento'];
+    return t.leitura ? ['aviso', 'Lida'] : ['falta', 'Nova (não lida)'];
+  }
+  // o banco local do app: quem distribuiu e quem recebeu alteram a tarefa mesmo com o acesso "só inclui" (0067)
+  function tfAltera(col, id) {
+    if (col !== TF_COL || !session) return false;
+    var t = tarefas.find(function(x) { return x.id === id; });
+    return !!t && (session.role === 'admin' || tfDistribuiu(t) || tfMinha(t));
+  }
+  function subscribeTarefas() {
+    if (tfLigado || mode !== 'db' || !db || !session || ['admin', 'equipe'].indexOf(session.role) < 0) return;
+    tfLigado = true;
+    db.collection(TF_COL).onSnapshot(function(snap) {
+      tarefas = snap.docs.map(function(d) { return Object.assign({ id: d.id }, d.data()); });
+      tfRenderTudo();
+    }, function(err) { console.error(TF_COL, err); });
+  }
+  function tfRenderTudo() {
+    if (!session) return;
+    if (ui.tab === 'tarefas') renderTarefas();
+    renderTabTarefasBadge();
+    if (ui.tab === 'inicio') renderInicio();
+    if (ui.tab === 'qualidade' && qUi.area === 'doc') renderQualidade();
+  }
+  function renderTabTarefasBadge() {
+    var b = document.querySelector('#admin-tabs .seg-btn[data-tab="tarefas"]');
+    if (!b) return;
+    var n = session ? tarefas.filter(function(t) { return tfMinha(t) && tfAberta(t) && (!t.leitura || tfAtrasada(t)); }).length : 0;
+    seloAba(b, n, 'Tarefas novas ou atrasadas');
+  }
+  function tfGravar(id, dados, novo) {
+    if (!(mode === 'db' && db)) return Promise.reject(new Error('sem banco'));
+    return novo ? db.collection(TF_COL).doc(id).set(dados) : db.collection(TF_COL).doc(id).update(dados);
+  }
+  function tfQuem() { var m = tfEu(); return m ? { id: m.id, nome: m.nome, ref: tfEuRef() } : { id: '', nome: quemSessao() || 'Senha mestre', ref: tfEuRef() }; }
+  // cria uma tarefa por pessoa
+  function tfCriar(base, pessoas) {
+    var de = tfQuem(), agora = new Date().toISOString();
+    return Promise.all(pessoas.map(function(p) {
+      var d = Object.assign({}, base, { para: { id: p.id, nome: p.nomeCompleto || p.nome, ref: 'escritorio:' + p.id }, de: de, area: p.area || '', status: 'aberta', criadoEm: agora, atualizadoEm: agora,
+        hist: [{ acao: 'distribuiu', por: de.nome, em: agora }] });
+      return tfGravar('tf' + Date.now().toString(36) + uid().replace(/[^A-Za-z0-9]/g, '').slice(-6), d, true);
+    }));
+  }
+  function tfLinhaHtml(t) {
+    var sit = tfSituacao(t), ult = (t.andamento || []).slice(-1)[0];
+    var quem = tfMinha(t) ? 'de ' + ((t.de && t.de.nome) || '—') : 'para ' + ((t.para && t.para.nome) || '—') + (tfMinha(t) ? '' : '');
+    return '<button type="button" class="driver-row q-item tf-item' + (t.prioridade === 'urgente' ? ' urgente' : '') + '" data-tf="abrir" data-id="' + escapeHtml(t.id) + '"><span class="driver-name">' + (t.prioridade === 'urgente' ? '🔴 ' : '') + escapeHtml(t.titulo || '—') +
+      '<span class="driver-sub">' + escapeHtml(['nº ' + (t.numero || '…'), quem, t.prazo ? 'prazo ' + formatDateBR(t.prazo) : 'sem prazo', t.docId ? 'documento da qualidade' : ''].filter(Boolean).join(' · ')) + '</span>' +
+      (ult ? '<span class="driver-sub">última atualização: ' + escapeHtml(formatDateTimeBR(ult.em) + ' · ' + ult.texto) + '</span>' : '') + '</span>' +
+      '<span class="q-chip ' + sit[0] + '">' + escapeHtml(sit[1]) + '</span></button>';
+  }
+  function renderTarefas() {
+    var box = document.getElementById('tf-conteudo');
+    if (!box || !session) return;
+    if (!podeVerTarefas()) { box.innerHTML = '<p class="empty-state">As tarefas precisam do banco on-line e do acesso individual (senha própria de acesso ao app).</p>'; return; }
+    var dist = tfPodeDistribuir(), minhas = tarefas.filter(tfMinha), feitas = tarefas.filter(tfDistribuiu), tudo = tfVeTudo();
+    if (tfUi.vista === 'distribui' && !dist && !feitas.length) tfUi.vista = 'minhas';
+    if (tfUi.vista === 'todas' && !tudo) tfUi.vista = 'minhas';
+    var vistas = [['minhas', 'Para mim (' + minhas.filter(tfAberta).length + ')']].concat(dist || feitas.length ? [['distribui', 'Que distribuí (' + feitas.filter(tfAberta).length + ')']] : []).concat(tudo ? [['todas', 'Todas']] : []);
+    var base = tfUi.vista === 'distribui' ? feitas : tfUi.vista === 'todas' ? tarefas : minhas, q = buscaNorm(tfUi.busca);
+    var l = base.filter(function(t) {
+      if (tfUi.filtro === 'abertas' && !tfAberta(t)) return false;
+      if (tfUi.filtro === 'concluidas' && t.status !== 'concluida') return false;
+      if (tfUi.filtro === 'atrasadas' && !tfAtrasada(t)) return false;
+      return !q || buscaNorm([t.titulo, t.descricao, t.para && t.para.nome, t.de && t.de.nome, t.numero].join(' ')).indexOf(q) !== -1;
+    }).sort(function(a, b) {
+      return (tfAberta(b) - tfAberta(a)) || ((b.prioridade === 'urgente') - (a.prioridade === 'urgente')) || String(a.prazo || '9999').localeCompare(String(b.prazo || '9999')) || (Number(b.numero) || 0) - (Number(a.numero) || 0);
+    });
+    var novas = minhas.filter(function(t) { return tfAberta(t) && !t.leitura; }).length, atr = minhas.filter(tfAtrasada).length;
+    var acompanhar = feitas.filter(tfAberta).length, atrDist = feitas.filter(tfAtrasada).length;
+    box.innerHTML = '<p class="tagline">Tarefas distribuídas pelos gestores: quem recebe confirma que leu, registra o andamento e conclui; quem distribuiu acompanha.</p>' +
+      '<div class="est-cards">' + qCard(novas ? 'laranja' : 'verde', 'Novas para você', fmtInt(novas), novas ? 'toque e confirme que leu' : 'nenhuma por ler') +
+        qCard(atr ? 'laranja' : 'verde', 'Suas atrasadas', fmtInt(atr), atr ? 'prazo vencido' : 'nenhuma atrasada') +
+        (dist || feitas.length ? qCard(atrDist ? 'laranja' : 'roxo', 'Que você acompanha', fmtInt(acompanhar), atrDist ? atrDist + (atrDist === 1 ? ' atrasada' : ' atrasadas') : 'abertas') : '') + '</div>' +
+      '<div class="q-topo">' + (dist ? '<button type="button" class="btn btn-primary" data-tf="nova">+ Distribuir tarefa</button>' : '') + '<button type="button" class="btn btn-secondary btn-sm" data-tf="csv">Baixar planilha</button></div>' +
+      '<nav class="segmented q-areas" aria-label="Tarefas">' + vistas.map(function(v) { var on = v[0] === tfUi.vista; return '<button type="button" class="seg-btn' + (on ? ' active' : '') + '" data-tf="vista" data-f="' + v[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + escapeHtml(v[1]) + '</button>'; }).join('') + '</nav>' +
+      '<div class="pp-filtros"><input type="search" id="tf-busca" placeholder="Buscar tarefa ou pessoa" autocomplete="off" value="' + escapeHtml(tfUi.busca) + '" aria-label="Buscar tarefa" />' +
+      '<div class="est-loc-chips" role="group" aria-label="Situação">' + [['abertas', 'Abertas'], ['atrasadas', 'Atrasadas'], ['concluidas', 'Concluídas'], ['todas', 'Todas']].map(function(f) { return '<button type="button" class="est-loc' + (f[0] === tfUi.filtro ? ' on' : '') + '" data-tf="filtro" data-f="' + f[0] + '">' + f[1] + '</button>'; }).join('') + '</div></div>' +
+      '<div id="tf-lista">' + (l.length ? l.map(tfLinhaHtml).join('') : '<p class="empty-state">' + (base.length ? 'Nenhuma tarefa com esse filtro.' : tfUi.vista === 'minhas' ? 'Nenhuma tarefa para você.' : 'Nenhuma tarefa distribuída ainda.') + '</p>') + '</div>';
+  }
+  function tfAbrirNova() {
+    var pessoas = tfPessoasPara();
+    if (!pessoas.length) { showToast('Ninguém da sua área no cadastro da equipe.'); return; }
+    var porArea = {};
+    pessoas.forEach(function(p) { var a = p.area || 'Sem área'; (porArea[a] = porArea[a] || []).push(p); });
+    var areas = Object.keys(porArea).sort(function(a, b) { return a.localeCompare(b, 'pt-BR'); });
+    gerAbrir({
+      titulo: 'Distribuir tarefa', botao: 'Distribuir',
+      html: '<label>Tarefa <span class="req">*</span><input type="text" id="tf-titulo" maxlength="120" autocomplete="off" placeholder="Ex.: Acompanhar a limpeza da linha 2" /></label>' +
+        '<label>O que fazer <span class="opt">(opcional)</span><textarea id="tf-desc" rows="3" maxlength="1500" placeholder="Detalhes, onde, como, o que entregar"></textarea></label>' +
+        '<div class="row-2"><label>Prazo <span class="opt">(opcional)</span><input type="date" id="tf-prazo" min="' + todayIso() + '" /></label>' +
+        '<label>Prioridade<select id="tf-prio"><option value="normal">Normal</option><option value="urgente">Urgente</option></select></label></div>' +
+        '<fieldset class="ph-grupo"><legend>Para quem <span class="req">*</span></legend><input type="search" id="tf-quem-busca" placeholder="Buscar pessoa" autocomplete="off" aria-label="Buscar pessoa" />' +
+        areas.map(function(a) {
+          return '<div class="tf-area"><p class="acesso-titulo">' + escapeHtml(a) + '</p><div class="qd-checks">' + porArea[a].map(function(p) {
+            return '<label class="check tf-pessoa" data-nome="' + escapeHtml(buscaNorm((p.nomeCompleto || p.nome) + ' ' + (p.area || ''))) + '"><input type="checkbox" class="tf-para" value="' + escapeHtml(p.id) + '" /> ' + escapeHtml(p.nomeCompleto || p.nome) + (p.cargo ? ' <span class="opt">' + escapeHtml(cargoNome(p.cargo)) + '</span>' : '') + '</label>';
+          }).join('') + '</div></div>';
+        }).join('') + '</fieldset>' +
+        '<p class="field-hint">Cada pessoa recebe a tarefa dela, confirma que leu, registra o andamento e conclui. Você acompanha em “Que distribuí”.</p>',
+      input: function(el) {
+        if (el.id !== 'tf-quem-busca') return;
+        var q = buscaNorm(el.value);
+        document.querySelectorAll('#ger-form-body .tf-pessoa').forEach(function(x) { x.classList.toggle('hidden', !!q && x.dataset.nome.indexOf(q) === -1); });
+      },
+      salvar: function() {
+        var titulo = gerVal('tf-titulo').replace(/\s+/g, ' ').trim(), prazo = gerVal('tf-prazo');
+        var ids = Array.prototype.map.call(document.querySelectorAll('#ger-form-body .tf-para:checked'), function(x) { return x.value; });
+        if (titulo.length < 3) return gerErro('Escreva a tarefa.');
+        if (prazo && prazo < todayIso()) return gerErro('O prazo ficou no passado.');
+        if (!ids.length) return gerErro('Escolha para quem é a tarefa.');
+        var sel = pessoas.filter(function(p) { return ids.indexOf(p.id) >= 0; });
+        return tfCriar({ titulo: titulo, descricao: gerVal('tf-desc'), prazo: prazo, prioridade: gerVal('tf-prio') === 'urgente' ? 'urgente' : 'normal' }, sel)
+          .then(function() { tfUi.vista = 'distribui'; tfUi.filtro = 'abertas'; renderTarefas(); showToast(sel.length === 1 ? 'Tarefa distribuída para ' + primeiroNome(sel[0].nomeCompleto || sel[0].nome) + '.' : sel.length + ' tarefas distribuídas.'); });
+      }
+    });
+  }
+  function tfAbrir(id) {
+    var t = tarefas.find(function(x) { return x.id === id; });
+    if (!t) return;
+    var minha = tfMinha(t), dono = tfDistribuiu(t) || (session && session.role === 'admin' && !session.soInclui), sit = tfSituacao(t), aberta = tfAberta(t);
+    var row = function(a, b) { return b ? '<div class="resumo-row"><span class="resumo-k">' + a + '</span><span class="resumo-v">' + escapeHtml(String(b)) + '</span></div>' : ''; };
+    var hist = (t.andamento || []).map(function(x) { return '<div class="frete-sub">' + escapeHtml(formatDateTimeBR(x.em) + ' · ' + (x.por || '') + ': ' + x.texto) + '</div>'; }).join('');
+    var bts = [];
+    if (minha && aberta && !t.leitura) bts.push('<button type="button" class="btn btn-primary btn-sm" data-ger="ler">Li e entendi</button>');
+    if (minha && aberta) bts.push('<button type="button" class="btn btn-secondary btn-sm" data-ger="andamento">Registrar andamento</button>', '<button type="button" class="btn btn-primary btn-sm" data-ger="concluir">Concluir</button>');
+    if (dono && aberta) bts.push('<button type="button" class="btn-text" data-ger="editar">Alterar</button>', '<button type="button" class="btn-text danger" data-ger="cancelar">Cancelar a tarefa</button>');
+    if (dono && !aberta) bts.push('<button type="button" class="btn-text" data-ger="reabrir">Reabrir</button>');
+    if (t.docId) bts.push('<button type="button" class="btn-text" data-ger="doc">Abrir o documento</button>');
+    gerAbrir({
+      titulo: 'Tarefa nº ' + (t.numero || '…'),
+      html: '<p><b>' + (t.prioridade === 'urgente' ? '🔴 ' : '') + escapeHtml(t.titulo || '') + '</b> <span class="q-chip ' + sit[0] + '">' + escapeHtml(sit[1]) + '</span></p>' +
+        (t.descricao ? '<p class="tf-desc">' + escapeHtml(t.descricao).replace(/\n/g, '<br>') + '</p>' : '') +
+        '<div class="pedido-resumo">' + row('Distribuída por', (t.de && t.de.nome) + ' em ' + formatDateTimeBR(t.criadoEm)) + row('Para', t.para && t.para.nome) + row('Prazo', t.prazo ? formatDateBR(t.prazo) : 'sem prazo') +
+          row('Leu', t.leitura ? formatDateTimeBR(t.leitura.em) : 'ainda não') + row('Concluída', t.conclusao ? formatDateTimeBR(t.conclusao.em) + (t.conclusao.texto ? ' · ' + t.conclusao.texto : '') : '') +
+          row('Cancelada', t.cancelamento ? formatDateTimeBR(t.cancelamento.em) + ' · ' + t.cancelamento.motivo : '') + '</div>' +
+        (hist ? '<h3 class="q-plano-t">Andamento</h3>' + hist : '') + (bts.length ? '<div class="frete-acoes tf-acoes">' + bts.join('') + '</div>' : ''),
+      acao: function(k) {
+        if (k === 'ler') tfLer(t);
+        else if (k === 'andamento' || k === 'concluir') tfAbrirAndamento(t, k === 'concluir');
+        else if (k === 'editar') tfAbrirEditar(t);
+        else if (k === 'cancelar') pxPedirMotivo('Cancelar a tarefa', 'A tarefa fica registrada como cancelada, com o motivo.', 'Cancelar a tarefa', function(mo) { var q = tfQuem(), ag = new Date().toISOString(); return tfGravar(t.id, { status: 'cancelada', cancelamento: { motivo: mo, por: q.nome, em: ag }, atualizadoEm: ag, hist: (t.hist || []).concat([{ acao: 'cancelou', por: q.nome, em: ag, texto: mo }]) }).then(function() { showToast('Tarefa cancelada.'); }); });
+        else if (k === 'reabrir') { var q = tfQuem(), ag = new Date().toISOString(); tfGravar(t.id, { status: 'andamento', conclusao: null, cancelamento: null, atualizadoEm: ag, hist: (t.hist || []).concat([{ acao: 'reabriu', por: q.nome, em: ag }]) }).then(function() { gerFechar(); showToast('Tarefa reaberta.'); }).catch(tfFalhou); }
+        else if (k === 'doc') { gerFechar(); setTab('qualidade'); qUi.area = 'doc'; renderQualidade(); if (typeof qdAbrirDoc === 'function') setTimeout(function() { qdAbrirDoc(t.docId); }, 0); }
+      }
+    });
+  }
+  function tfFalhou(e) { console.error('tarefa', e); showToast('Não foi possível gravar agora. Tente de novo.'); }
+  function tfLer(t) {
+    var q = tfQuem(), ag = new Date().toISOString();
+    tfGravar(t.id, { leitura: { em: ag, por: q.nome }, atualizadoEm: ag, hist: (t.hist || []).concat([{ acao: 'leu', por: q.nome, em: ag }]) }).then(function() { gerFechar(); showToast('Leitura confirmada.'); }).catch(tfFalhou);
+  }
+  function tfAbrirAndamento(t, concluir) {
+    gerAbrir({
+      titulo: (concluir ? 'Concluir · ' : 'Andamento · ') + (t.titulo || ''), botao: concluir ? 'Concluir a tarefa' : 'Registrar',
+      html: '<label>' + (concluir ? 'Como ficou <span class="opt">(opcional)</span>' : 'O que foi feito <span class="req">*</span>') + '<textarea id="tf-and" rows="3" maxlength="600"></textarea></label>',
+      salvar: function() {
+        var txt = gerVal('tf-and').replace(/\s+/g, ' ').trim(), q = tfQuem(), ag = new Date().toISOString();
+        if (!concluir && txt.length < 3) return gerErro('Escreva o que foi feito.');
+        var d = { atualizadoEm: ag };
+        if (!t.leitura) d.leitura = { em: ag, por: q.nome };
+        if (txt) d.andamento = (t.andamento || []).concat([{ em: ag, por: q.nome, texto: txt }]);
+        if (concluir) { d.status = 'concluida'; d.conclusao = { em: ag, por: q.nome, texto: txt }; } else if (t.status === 'aberta') d.status = 'andamento';
+        d.hist = (t.hist || []).concat([{ acao: concluir ? 'concluiu' : 'andamento', por: q.nome, em: ag, texto: txt }]);
+        return tfGravar(t.id, d).then(function() { showToast(concluir ? 'Tarefa concluída.' : 'Andamento registrado.'); });
+      }
+    });
+  }
+  function tfAbrirEditar(t) {
+    gerAbrir({
+      titulo: 'Alterar a tarefa nº ' + (t.numero || ''), botao: 'Salvar',
+      html: '<label>Tarefa <span class="req">*</span><input type="text" id="tf-titulo" maxlength="120" value="' + escapeHtml(t.titulo || '') + '" /></label>' +
+        '<label>O que fazer<textarea id="tf-desc" rows="3" maxlength="1500">' + escapeHtml(t.descricao || '') + '</textarea></label>' +
+        '<div class="row-2"><label>Prazo<input type="date" id="tf-prazo" value="' + escapeHtml(t.prazo || '') + '" /></label><label>Prioridade<select id="tf-prio"><option value="normal">Normal</option><option value="urgente"' + (t.prioridade === 'urgente' ? ' selected' : '') + '>Urgente</option></select></label></div>',
+      salvar: function() {
+        var titulo = gerVal('tf-titulo').replace(/\s+/g, ' ').trim(), q = tfQuem(), ag = new Date().toISOString();
+        if (titulo.length < 3) return gerErro('Escreva a tarefa.');
+        return tfGravar(t.id, { titulo: titulo, descricao: gerVal('tf-desc'), prazo: gerVal('tf-prazo'), prioridade: gerVal('tf-prio') === 'urgente' ? 'urgente' : 'normal', atualizadoEm: ag, hist: (t.hist || []).concat([{ acao: 'alterou', por: q.nome, em: ag }]) })
+          .then(function() { showToast('Tarefa alterada.'); });
+      }
+    });
+  }
+  function tfExportar() {
+    var esc = function(x) { var s = String(x == null ? '' : x); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    var l = [['Nº', 'Tarefa', 'O que fazer', 'Distribuída por', 'Para', 'Área', 'Prioridade', 'Prazo', 'Situação', 'Leu em', 'Concluída em', 'Último andamento']];
+    var base = tfUi.vista === 'distribui' ? tarefas.filter(tfDistribuiu) : tfUi.vista === 'todas' ? tarefas : tarefas.filter(tfMinha);
+    base.slice().sort(function(a, b) { return (Number(a.numero) || 0) - (Number(b.numero) || 0); }).forEach(function(t) {
+      var u = (t.andamento || []).slice(-1)[0];
+      l.push([t.numero, t.titulo, t.descricao, t.de && t.de.nome, t.para && t.para.nome, t.area, t.prioridade, t.prazo ? formatDateBR(t.prazo) : '', tfSituacao(t)[1], t.leitura ? formatDateTimeBR(t.leitura.em) : '', t.conclusao ? formatDateTimeBR(t.conclusao.em) : '', u ? formatDateTimeBR(u.em) + ' · ' + u.texto : '']);
+    });
+    triggerDownload(new Blob(['﻿' + l.map(function(r) { return r.map(esc).join(';'); }).join('\r\n')], { type: 'text/csv;charset=utf-8' }), 'levissima-tarefas-' + todayIso() + '.csv');
+  }
+  // novidades do Início: tarefas novas e atrasadas para a pessoa; as concluídas de quem distribuiu
+  function tfNovidades() {
+    if (!podeVerTarefas()) return [];
+    var l = [], minhas = tarefas.filter(tfMinha);
+    var novas = minhas.filter(function(t) { return tfAberta(t) && !t.leitura; });
+    if (novas.length) l.push({ ico: '📋', txt: novas.length === 1 ? 'Tarefa nova para você: ' + novas[0].titulo + ' (de ' + ((novas[0].de && novas[0].de.nome) || '—') + ')' : novas.length + ' tarefas novas para você (nº ' + novas.slice(0, 4).map(function(t) { return t.numero; }).join(', ') + ')', ir: 'tarefas', tf: 'minhas' });
+    var atr = minhas.filter(function(t) { return tfAtrasada(t) && t.leitura; });
+    if (atr.length) l.push({ ico: '⏰', txt: atr.length + (atr.length === 1 ? ' tarefa sua atrasada' : ' tarefas suas atrasadas') + ' (nº ' + atr.slice(0, 4).map(function(t) { return t.numero; }).join(', ') + ')', ir: 'tarefas', tf: 'minhas' });
+    var limite = new Date(Date.now() - 3 * 864e5).toISOString();
+    tarefas.filter(function(t) { return tfDistribuiu(t) && !tfMinha(t) && t.status === 'concluida' && t.conclusao && t.conclusao.em >= limite; }).forEach(function(t) {
+      l.push({ ico: '✔️', txt: ((t.para && t.para.nome) || '—') + ' concluiu a tarefa nº ' + t.numero + ': ' + t.titulo, ir: 'tarefas', tf: 'distribui' });
+    });
+    return l;
+  }
+  // documento da qualidade com "Acompanham a aplicação": uma tarefa de acompanhar por pessoa e versão vigente
+  function tfDoDocumento(docId, d) {
+    if (!podeVerTarefas() || !d || !d.vigente || !(d.acompanham || []).length) return Promise.resolve();
+    var v = d.vigente.versao, areas = (d.leitores && d.leitores.areas) || [];
+    var faltam = d.acompanham.filter(function(p) { return !tarefas.some(function(t) { return t.docId === docId && Number(t.docVersao) === Number(v) && t.para && t.para.id === p.id && t.status !== 'cancelada'; }); })
+      .map(function(p) { return equipe.find(function(m) { return m.id === p.id; }); }).filter(Boolean);
+    if (!faltam.length) return Promise.resolve();
+    var prazo = new Date(Date.now() + 30 * 864e5), z = function(n) { return (n < 10 ? '0' : '') + n; };
+    return tfCriar({ titulo: 'Acompanhar a aplicação: ' + (d.codigo ? d.codigo + ' · ' : '') + (d.titulo || 'documento') + ' (versão ' + v + ')',
+      descricao: 'Ler o documento e acompanhar a aplicação' + (areas.length ? ' nas áreas: ' + areas.join(', ') : '') + '. Registre o andamento e conclua quando estiver aplicado.',
+      prazo: prazo.getFullYear() + '-' + z(prazo.getMonth() + 1) + '-' + z(prazo.getDate()), prioridade: 'normal', docId: docId, docVersao: v, origem: 'documento' }, faltam)
+      .then(function() { showToast(faltam.length === 1 ? 'Tarefa de acompanhar criada para ' + primeiroNome(faltam[0].nomeCompleto || faltam[0].nome) + '.' : faltam.length + ' tarefas de acompanhar criadas.'); })
+      .catch(function(e) { console.error('tarefas do documento', e); });
+  }
+  function tfDoDocumentoHtml(docId) {
+    var l = tarefas.filter(function(t) { return t.docId === docId && t.status !== 'cancelada'; });
+    if (!l.length) return '';
+    return '<p class="field-hint"><b>Acompanham a aplicação:</b> ' + l.map(function(t) { return escapeHtml(((t.para && t.para.nome) || '—') + ' (v' + t.docVersao + ', ' + tfSituacao(t)[1].toLowerCase() + ')'); }).join(', ') + '</p>';
+  }
+  document.getElementById('tf-conteudo').addEventListener('click', function(e) {
+    var b = e.target.closest('[data-tf]');
+    if (!b) return;
+    var k = b.dataset.tf;
+    if (k === 'nova') tfAbrirNova();
+    else if (k === 'abrir') tfAbrir(b.dataset.id);
+    else if (k === 'vista') { tfUi.vista = b.dataset.f; renderTarefas(); }
+    else if (k === 'filtro') { tfUi.filtro = b.dataset.f; renderTarefas(); }
+    else if (k === 'csv') tfExportar();
+  });
+  document.getElementById('tf-conteudo').addEventListener('input', function(e) {
+    if (e.target.id !== 'tf-busca') return;
+    tfUi.busca = e.target.value;
+    var pos = e.target.selectionStart;
+    renderTarefas();
+    var el = document.getElementById('tf-busca');
+    if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (er) {} }
+  });
 
   // =====================================================================================================
   // COMUNICAÇÃO (pedidos de 19/10/2026): saudação com o nome e post-it no Início, aniversários e datas
@@ -34600,6 +35001,19 @@
     if (tem('cargas') && ehEscritorio()) l = l.concat(aceiteNovidades());
     if (tem('producao') && ehEscritorio()) l = l.concat(opNovidades());
     if (tem('qualidade') && ehEscritorio()) l = l.concat(qdNovidades());
+    // aprovação dos lançamentos da Qualidade (30/11/2026)
+    if (tem('qualidade') && ehEscritorio()) {
+      var euQa = session.role === 'equipe' ? meuMembro() : null;
+      if (qEuAprova()) {
+        var qap = qAprovPendentes().filter(function(x) { return !euQa || x.r.aprovacao.pedidaPorId !== euQa.id; });
+        if (qap.length) l.push({ ico: '✅', txt: qap.length + (qap.length === 1 ? ' lançamento da Qualidade esperando a sua aprovação' : ' lançamentos da Qualidade esperando a sua aprovação') + ' (' + qap.slice(0, 3).map(function(x) { return x.r.aprovacao.pedidaPor; }).filter(function(v, i, a) { return a.indexOf(v) === i; }).join(', ') + ')', ir: 'qualidade' });
+      }
+      if (euQa && euQa.qualAprovacao) {
+        var qdv = qAprovDevolvidos(euQa.id);
+        if (qdv.length) l.push({ ico: '↩️', txt: qdv.length + (qdv.length === 1 ? ' lançamento seu na Qualidade foi devolvido para corrigir' : ' lançamentos seus na Qualidade foram devolvidos para corrigir'), ir: 'qualidade' });
+      }
+    }
+    l = l.concat(tfNovidades());
     l = l.concat(cnNovidades());
     return l;
   }
@@ -34669,6 +35083,7 @@
     if (x.ir === 'brindes' && x.filtro) brUi.filtro = x.filtro;
     if (x.ir === 'minhaagenda') ag2.filtro = 'proximos';
     if (x.ir === 'qualidade' && x.qarea) { qUi.area = x.qarea; qdUi.sub = x.qdsub || 'painel'; }
+    if (x.ir === 'tarefas') { tfUi.vista = x.tf || 'minhas'; tfUi.filtro = 'abertas'; }
     setTab(x.ir);
     if (x.ausHist) { var ah = ocAusPorId(x.ausHist); if (ah) ocAbrirHistoricoAusencia(ah); }
   });
@@ -36291,6 +36706,18 @@
       var e = ocEu(), oc = ocPorId(id) || Object.assign({ id: id }, o);
       return !!(e && (ocVeTudo() || ocAutoriza(e.m, oc)));
     }
+    // Qualidade (30/11/2026): quem aprova os lançamentos aprova ou devolve, e quem lançou responde a devolução, mesmo com a
+    // aba Qualidade "só inclui": só o campo aprovacao muda.
+    function qAprovAltera(col, id, patch) {
+      if (!patch || !session || session.role !== 'equipe' || [Q_COL.rec, Q_COL.chk, Q_COL.ana, Q_COL.nc].indexOf(col) < 0 || nivelDaAba(ui.tab) === 'ver') return false;
+      if (Object.keys(patch).some(function(k) { return ['aprovacao', 'atualizadoEm'].indexOf(k.split('.')[0]) < 0; })) return false;
+      var eu = meuMembro();
+      if (!eu) return false;
+      var r = cache[col] && cache[col][id], a = r && r.aprovacao;
+      if (!a) return false;
+      if (eu.qualAprova && a.status === 'pendente' && a.pedidaPorId !== eu.id) return true;
+      return a.status === 'devolvida' && a.pedidaPorId === eu.id;
+    }
     function docRef(col, id) {
       id = id || novoId();
       return {
@@ -36309,7 +36736,7 @@
             .then(function(novo) { aplicar(col, id, novo || {}); });
         },
         update: function(patch) {
-          var assina = ocSoAssinatura(col, patch) || ocDonoAltera(col, id, patch) || ocEtapaAltera(col, id, patch) || chAlteraChamado(col, id);
+          var assina = ocSoAssinatura(col, patch) || ocDonoAltera(col, id, patch) || ocEtapaAltera(col, id, patch) || chAlteraChamado(col, id) || qAprovAltera(col, id, patch) || tfAltera(col, id);
           if (soInclui() && !assina) return recusaSoInclui();
           var bn = assina ? null : barrarNivel(col, id, 'update'); if (bn) return bn;
           return rpc('doc_atualizar', { p_colecao: col, p_id: id, p_dados: separar(patch).dados })
@@ -36427,6 +36854,7 @@
     subscribeMetas();
     subscribeCanhotos();
     subscribeChamados();
+    subscribeTarefas();
   }
   // ---------- sessão: pede a senha de novo depois de 30 min sem uso e sempre que o app é aberto de novo (pedido de 20/10/2026) ----------
   // Uso = tocar, digitar ou rolar a tela; o horário do último uso fica no aparelho (vale também nos módulos da fábrica,
