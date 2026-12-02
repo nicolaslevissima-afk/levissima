@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="levissima-versao" content="c18561f6487b" />
+<meta name="levissima-versao" content="3f3a532564e3" />
 <meta name="color-scheme" content="light dark" />
 <title>LEVÍSSIMA</title>
 <meta name="description" content="Cargas e entregas, manutenção, checklist de empilhadeiras, uniformes e EPI e estoque de garrafões da Levíssima" />
@@ -3724,6 +3724,8 @@
       <label class="check"><input type="checkbox" id="f-equipe-vendas" /> Vê o painel de <b>Vendas</b> <span class="opt">(vendas por cliente e produto, comparativos e preços de referência)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-antecip" /> Vê a aba <b>Antecipações de compras</b> <span class="opt">(insumos faturados antes da entrega; quem é de Compras ou aprova compras já vê)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-prodext" /> Vê a aba <b>Produções externas</b> <span class="opt">(estoque, insumos, cobranças e laudos das fontes de fora)</span></label>
+      <label class="check"><input type="checkbox" id="f-equipe-mp-forn" /> Matéria-prima: <b>edita Fornecedores</b> <span class="opt">(inclui e altera, mesmo com a aba Matéria-prima “só visualiza” ou “só inclui”)</span></label>
+      <label class="check"><input type="checkbox" id="f-equipe-mp-laudos" /> Matéria-prima: <b>edita Laudos</b> <span class="opt">(inclui, corrige e exclui, mesmo com a aba Matéria-prima “só visualiza” ou “só inclui”)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-atende-ti" /> <b>Atende os chamados de TI</b> <span class="opt">(vê a fila da aba TI, assume e resolve)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-atende-predial" /> <b>Atende a manutenção predial</b> <span class="opt">(vê a fila da aba Manutenção predial; quem gerencia o módulo Manutenção também atende)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-alerta-est" /> Recebe o <b>alerta de falta de estoque</b> no Início <span class="opt">(cargas dos próximos 2 dias que o estoque não cobre)</span></label>
@@ -8460,6 +8462,27 @@
     if (mods.indexOf('inclui:' + aba) >= 0) return 'inclui';
     return session.soInclui ? 'inclui' : 'edita';
   }
+  // Matéria-prima por área (02/12/2026): com a marca no perfil (Cadastros › Equipe) "edita Fornecedores" ou "edita Laudos",
+  // a pessoa inclui e altera nessa área (nos laudos, também corrige e exclui) mesmo com a aba Matéria-prima "só visualiza"
+  // ou "só inclui"; nas outras áreas vale o nível da aba. O banco faz o mesmo (0068).
+  var MP_AREAS_MARCA = { fornecedores: ['mpEditaForn', 'fornecedores'], laudos: ['mpEditaLaudos', 'fornecedores-laudos'] };
+  function mpMarcaArea(area) {
+    var x = MP_AREAS_MARCA[area];
+    if (!x || !session || session.role !== 'equipe') return false;
+    var m = meuMembro();
+    return !!(m && m[x[0]]);
+  }
+  function nivelMateria(area) { var nv = nivelDaAba('materia'); return nv !== 'edita' && mpMarcaArea(area || mpUi.area) ? 'edita' : nv; }
+  function mpEditaColecao(col) { return Object.keys(MP_AREAS_MARCA).some(function(a) { return MP_AREAS_MARCA[a][1] === col && mpMarcaArea(a); }); }
+  function mpPodeExcluirLaudo() { return ehMestre() || mpMarcaArea('laudos'); }
+  // aviso e botões do nível da aba aberta (na Matéria-prima, o nível da área aberta)
+  function aplicarNivelAba() {
+    var nvA = ui.tab === 'materia' ? nivelMateria() : nivelDaAba(ui.tab), avN = document.getElementById('nivel-aviso');
+    var onde = ui.tab === 'materia' && (mpMarcaArea('fornecedores') || mpMarcaArea('laudos')) ? 'área' : 'aba';
+    document.body.classList.toggle('nivel-ver', nvA === 'ver');
+    if (avN) { avN.textContent = nvA === 'ver' ? 'Nesta ' + onde + ' você só visualiza.' : nvA === 'inclui' ? 'Nesta ' + onde + ' você só inclui: não altera nem apaga.' : ''; avN.classList.toggle('hidden', nvA === 'edita'); }
+    if (nvA === 'ver') ['btn-new', 'btn-new-carga', 'btn-new-entrada'].forEach(function(id) { var b = document.getElementById(id); if (b) b.classList.add('hidden'); });
+  }
   function abasPermitidas() {
     if (ehLiderProducao()) return ['inicio', 'producao'].concat(ABAS_CHAMADOS); // liderança: o Início, a Produção (lançar, ordens, indicadores e metas) e os chamados
     if (session && session.role === 'equipe') {
@@ -8523,10 +8546,7 @@
     if (ui.tab === 'solicitacoes') renderSolicitacoes();
     if (ui.tab === 'organograma') renderOrganograma();
     if (ui.tab === 'inicio') renderInicio();
-    var nvA = nivelDaAba(ui.tab), avN = document.getElementById('nivel-aviso');
-    document.body.classList.toggle('nivel-ver', nvA === 'ver');
-    if (avN) { avN.textContent = nvA === 'ver' ? 'Nesta aba você só visualiza.' : nvA === 'inclui' ? 'Nesta aba você só inclui: não altera nem apaga.' : ''; avN.classList.toggle('hidden', nvA === 'edita'); }
-    if (nvA === 'ver') ['btn-new', 'btn-new-carga', 'btn-new-entrada'].forEach(function(id) { document.getElementById(id).classList.add('hidden'); });
+    aplicarNivelAba();
     var ativa = document.querySelector('#admin-tabs .seg-btn.active');
     if (ativa && ativa.scrollIntoView && window.innerWidth < 1100) { try { ativa.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) {} }
     if (ui.tab === 'cargas') setTimeout(function() {
@@ -19223,6 +19243,7 @@
     var tabela = document.getElementById('mp-tabela');
     if (!tabela || !session || !ehEscritorio()) return;
     var area = mpUi.area, garr = area === 'garrafoes', hoje = todayIso();
+    if (ui.tab === 'materia') aplicarNivelAba();
     document.querySelectorAll('#mp-area-tabs .seg-btn').forEach(function(b) {
       var on = b.dataset.area === area; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
@@ -24914,6 +24935,7 @@
       var prox = agAbertos().filter(function(a) { return a.fornecedorId === f.id; }).sort(agOrdenar)[0];
       var chipL = !rl.total ? '<span class="q-chip aviso">sem laudos</span>' : rl.vencido ? '<span class="q-chip falta">' + rl.vencido + (rl.vencido === 1 ? ' laudo vencido' : ' laudos vencidos') + '</span>'
         : rl.vence ? '<span class="q-chip aviso">' + rl.vence + ' vencendo</span>' : '<span class="q-chip ok">' + rl.total + (rl.total === 1 ? ' laudo em dia' : ' laudos em dia') + '</span>';
+      var nvF = nivelMateria('fornecedores'), nvL = nivelMateria('laudos'), nvR = nivelMateria('recebimentos');
       var prods = fornProdutos(f), linhaEmb = [f.linha, fornEmbalagemNome(f.embalagem, true) ? 'embalagem ' + fornEmbalagemNome(f.embalagem, true).toLowerCase() : ''].filter(Boolean).join(' · ');
       var chipDoc = f.documentacao === 'ok' ? '<span class="q-chip ok">documentação OK</span>' : f.documentacao === 'pendente' ? '<span class="q-chip falta">documentação pendente</span>' : '<span class="q-chip aviso">documentação não conferida</span>';
       return '<div class="frete-item est-' + cls + '"><div class="frete-top"><span><b>' + escapeHtml(f.nome) + '</b>' + (f.razaoSocial && normNome(f.razaoSocial) !== normNome(f.nome) ? ' <span class="driver-sub">' + escapeHtml(f.razaoSocial) + '</span>' : '') + '</span><span class="chip-est ' + cls + '">' + escapeHtml(f.ativo === false ? 'Inativo' : SITUACOES_FORN[sit] || sit) + '</span></div>' +
@@ -24926,11 +24948,11 @@
           (f.prazoDias ? ' · prazo de entrega ' + escapeHtml(String(f.prazoDias)) + (Number(f.prazoDias) === 1 ? ' dia' : ' dias') : '') + '</div>' +
         '<div class="frete-sub">' + chipL + (prox ? ' próxima entrega ' + escapeHtml(rotuloDia(prox.data, todayIso()) + (prox.hora ? ' ' + prox.hora : '')) : '') + '</div>' +
         (f.obs ? '<div class="frete-sub">Obs.: ' + escapeHtml(f.obs) + '</div>' : '') +
-        '<div class="frete-acoes"><button class="btn-text" data-sup="forn-editar" data-id="' + id + '">Editar</button>' +
+        '<div class="frete-acoes">' + (nvF === 'edita' ? '<button class="btn-text" data-sup="forn-editar" data-id="' + id + '">Editar</button>' : '') +
           '<button class="btn-text" data-sup="forn-laudos" data-id="' + id + '">Laudos</button>' +
-          '<button class="btn-text" data-sup="laudo-novo" data-forn="' + id + '">+ Laudo</button>' +
-          (f.ativo !== false && sit !== 'bloqueado' ? '<button class="btn-text" data-sup="ag-forn" data-id="' + id + '">Agendar entrega</button>' : '') +
-          '<button class="btn-text' + (f.ativo === false ? '' : ' danger') + '" data-sup="forn-ativo" data-id="' + id + '">' + (f.ativo === false ? 'Reativar' : 'Desativar') + '</button></div></div>';
+          (nvL !== 'ver' ? '<button class="btn-text" data-sup="laudo-novo" data-forn="' + id + '">+ Laudo</button>' : '') +
+          (f.ativo !== false && sit !== 'bloqueado' && nvR !== 'ver' ? '<button class="btn-text" data-sup="ag-forn" data-id="' + id + '">Agendar entrega</button>' : '') +
+          (nvF === 'edita' ? '<button class="btn-text' + (f.ativo === false ? '' : ' danger') + '" data-sup="forn-ativo" data-id="' + id + '">' + (f.ativo === false ? 'Reativar' : 'Desativar') + '</button>' : '') + '</div></div>';
     }).join('');
     box.innerHTML = h;
   }
@@ -24973,12 +24995,13 @@
         '<span class="driver-sub">' + escapeHtml([l.emissao ? 'emitido em ' + formatDateBR(l.emissao) : '', l.validade ? 'validade ' + formatDateBR(l.validade) : '', l.nomeArquivo ? l.nomeArquivo + (l.tamanho ? ' (' + tamanhoTexto(l.tamanho) + ')' : '') : 'sem arquivo', l.enviadoPor ? 'enviado por ' + l.enviadoPor : ''].filter(Boolean).join(' · ')) + '</span></span>' +
         '<span class="q-chip ' + x.s.cls + '">' + escapeHtml(x.s.txt) + '</span>' +
         (l.caminho ? '<button class="btn-text" data-sup="laudo-abrir" data-id="' + id + '">Abrir</button>' : '') +
-        (x.s.k !== 'hist' ? '<button class="btn-text" data-sup="laudo-renovar" data-id="' + id + '">Renovar</button>' : '') +
-        (ehMestre() ? '<button class="btn-text danger" data-sup="laudo-excluir" data-id="' + id + '">Excluir</button>' : '') + '</div>';
+        (x.s.k !== 'hist' && nivelMateria('laudos') !== 'ver' ? '<button class="btn-text" data-sup="laudo-renovar" data-id="' + id + '">Renovar</button>' : '') +
+        (nivelMateria('laudos') === 'edita' ? '<button class="btn-text" data-sup="laudo-corrigir" data-id="' + id + '">Corrigir</button>' : '') +
+        (mpPodeExcluirLaudo() ? '<button class="btn-text danger" data-sup="laudo-excluir" data-id="' + id + '">Excluir</button>' : '') + '</div>';
     }
     h += atuais.length ? atuais.map(linha).join('') : '<p class="empty-state">' + (lSit ? 'Nenhum laudo neste filtro.' : 'Nenhum laudo arquivado' + (supUi.laudoForn ? ' para este fornecedor' : '') + '. Toque em “+ Adicionar laudo”.') + '</p>';
     if (hist.length) h += '<button type="button" class="btn-text" data-sup="laudo-hist">' + (supUi.laudoHist ? 'Esconder histórico' : 'Histórico (' + hist.length + ' substituídos)') + '</button>' + (supUi.laudoHist ? hist.map(linha).join('') : '');
-    if (!ehMestre()) h += '<p class="field-hint">Só a senha mestre exclui laudos.</p>';
+    if (!mpPodeExcluirLaudo()) h += '<p class="field-hint">Exclui laudos a senha mestre e quem tem a marca “Matéria-prima: edita Laudos” (Cadastros › Equipe).</p>';
     box.innerHTML = h;
   }
   document.getElementById('sup-conteudo').addEventListener('input', function(e) {
@@ -25045,8 +25068,9 @@
     else if (a === 'laudo-novo') abrirLaudoForm(null, { fornecedorId: b.dataset.forn || supUi.laudoForn || '' });
     else if (a === 'laudo-renovar' && l) abrirLaudoForm(null, { fornecedorId: l.fornecedorId, tipo: l.tipo, insumoId: l.insumoId || '', descricao: l.descricao || '', avisarDias: l.avisarDias });
     else if (a === 'laudo-abrir' && l) abrirArquivoLaudo(l);
-    else if (a === 'laudo-excluir' && l && ehMestre()) { supUi.confirmar = 'laudo:' + l.id; renderMateria(); }
-    else if (a === 'laudo-excluir-ok' && l && ehMestre()) { supUi.confirmar = null; excluirLaudo(l).then(function() { showToast('Laudo excluído.'); }).catch(falhaSup); }
+    else if (a === 'laudo-corrigir' && l) abrirLaudoForm(l, { fornecedorId: l.fornecedorId, tipo: l.tipo, insumoId: l.insumoId || '', descricao: l.descricao || '', avisarDias: l.avisarDias });
+    else if (a === 'laudo-excluir' && l && mpPodeExcluirLaudo()) { supUi.confirmar = 'laudo:' + l.id; renderMateria(); }
+    else if (a === 'laudo-excluir-ok' && l && mpPodeExcluirLaudo()) { supUi.confirmar = null; excluirLaudo(l).then(function() { showToast('Laudo excluído.'); }).catch(falhaSup); }
     else if (a === 'laudo-hist') { supUi.laudoHist = !supUi.laudoHist; renderMateria(); }
   });
 
@@ -25160,7 +25184,7 @@
     if (!forns.length) { showToast('Cadastre o fornecedor primeiro (Matéria-prima › Fornecedores).'); return; }
     var semArquivo = mode !== 'db' || !sbCliente;
     gerAbrir({
-      titulo: pre.tipo ? 'Renovar laudo' : 'Adicionar laudo', botao: 'Salvar laudo',
+      titulo: l ? 'Corrigir laudo' : pre.tipo ? 'Renovar laudo' : 'Adicionar laudo', botao: l ? 'Salvar correção' : 'Salvar laudo',
       html: '<label>Fornecedor <span class="req">*</span><select id="la-forn"><option value="">— escolha —</option>' + forns.map(function(f) { return '<option value="' + escapeHtml(f.id) + '"' + (f.id === pre.fornecedorId ? ' selected' : '') + '>' + escapeHtml(f.nome) + '</option>'; }).join('') + '</select></label>' +
         '<label>Tipo de documento <span class="req">*</span><select id="la-tipo">' + LAUDO_TIPOS.map(function(t) { return '<option value="' + t.id + '"' + ((pre.tipo || 'migracao') === t.id ? ' selected' : '') + '>' + escapeHtml(t.nome) + '</option>'; }).join('') + '</select></label>' +
         '<label>Insumo <span class="opt">(se o laudo é de um insumo)</span><select id="la-ins"></select></label>' +
@@ -25170,8 +25194,17 @@
         '<label>Validade <span class="req">*</span><input type="date" id="la-validade" /></label></div>' +
         '<label class="check-row"><input type="checkbox" id="la-semval" /> Documento sem validade</label>' +
         '<label>Avisar com quantos dias de antecedência<input type="number" id="la-avisar" min="1" max="365" step="1" inputmode="numeric" value="' + escapeHtml(String(pre.avisarDias || 30)) + '" /></label>' +
-        '<label>Arquivo (PDF ou foto) ' + (semArquivo ? '<span class="opt">(precisa de internet para anexar)</span>' : '<span class="req">*</span>') + '<input type="file" id="la-arq" accept=".pdf,application/pdf,image/*"' + (semArquivo ? ' disabled' : '') + ' /></label>',
-      depois: function() { laAtualizar(pre.insumoId || ''); },
+        '<label>' + (l ? 'Trocar o arquivo ' + (l.nomeArquivo ? '<span class="opt">(deixe em branco para manter “' + escapeHtml(l.nomeArquivo) + '”)</span>' : '<span class="opt">(opcional)</span>') : 'Arquivo (PDF ou foto) ' + (semArquivo ? '<span class="opt">(precisa de internet para anexar)</span>' : '<span class="req">*</span>')) + '<input type="file" id="la-arq" accept=".pdf,application/pdf,image/*"' + (semArquivo ? ' disabled' : '') + ' /></label>' +
+        (l ? '<p class="field-hint">A correção fica registrada no laudo, com o seu nome, a data e como estava antes.</p>' : ''),
+      depois: function() {
+        if (l) {
+          document.getElementById('la-lote').value = l.lote || '';
+          document.getElementById('la-emissao').value = l.emissao || '';
+          document.getElementById('la-validade').value = l.validade || '';
+          document.getElementById('la-semval').checked = !l.validade;
+        }
+        laAtualizar(pre.insumoId || '');
+      },
       change: function(t) { if (t.id === 'la-forn' || t.id === 'la-tipo' || t.id === 'la-semval') laAtualizar(document.getElementById('la-ins').value); },
       salvar: function() {
         var fid = document.getElementById('la-forn').value, f = fornPorId(fid), tipo = document.getElementById('la-tipo').value;
@@ -25180,14 +25213,40 @@
         if (!f) return gerErro('Escolha o fornecedor.');
         if (!semVal && !validade) return gerErro('Informe a validade (ou marque “Documento sem validade”).');
         if (emissao && validade && validade < emissao) return gerErro('A validade não pode ser antes da emissão.');
-        if (!arq && !semArquivo) return gerErro('Anexe o arquivo do laudo (PDF ou foto).');
+        if (!arq && !semArquivo && !l) return gerErro('Anexe o arquivo do laudo (PDF ou foto).');
         var av = numCampo(gerVal('la-avisar')), id = 'ld' + uid();
+        if (l) return laudoCorrigir(l, { fornecedorId: f.id, fornecedorNome: f.nome, tipo: tipo, insumoId: ins ? ins.id : '', insumoNome: ins ? ins.nome : '', descricao: gerVal('la-desc'),
+          lote: gerVal('la-lote'), emissao: emissao, validade: semVal ? '' : validade, avisarDias: av && av > 0 ? Math.round(av) : 30 }, arq);
         var dados = { fornecedorId: f.id, fornecedorNome: f.nome, tipo: tipo, insumoId: ins ? ins.id : '', insumoNome: ins ? ins.nome : '', descricao: gerVal('la-desc'),
           lote: gerVal('la-lote'), emissao: emissao, validade: semVal ? '' : validade, avisarDias: av && av > 0 ? Math.round(av) : 30,
           enviadoEm: new Date().toISOString(), enviadoPor: quemSessao() };
         return enviarLaudo(id, dados, arq).then(function() { showToast('Laudo arquivado' + (dados.validade ? ' (validade ' + formatDateBR(dados.validade) + ').' : '.')); });
       }
     });
+  }
+  // corrigir um laudo já enviado (02/12/2026): os dados e, se vier, o arquivo novo (o antigo sai do arquivo); guarda como
+  // estava antes em "correcoes"
+  function laudoCorrigir(l, dados, arq) {
+    var agora = new Date().toISOString(), quem = quemSessao();
+    var antes = { fornecedorNome: l.fornecedorNome || '', tipo: l.tipo || '', insumoNome: l.insumoNome || '', descricao: l.descricao || '', lote: l.lote || '', emissao: l.emissao || '', validade: l.validade || '', nomeArquivo: l.nomeArquivo || '' };
+    Object.assign(dados, { corrigidoEm: agora, corrigidoPor: quem, correcoes: (l.correcoes || []).concat([{ em: agora, por: quem, antes: antes }]).slice(-20) });
+    var envio = Promise.resolve(), velho = '';
+    if (arq && mode === 'db' && sbCliente) {
+      envio = prepararArquivo(arq).then(function(a) {
+        if (a.blob.size > 15 * 1048576) { var e = new Error('grande'); e.codigo = 'grande'; throw e; }
+        var caminho = (dados.fornecedorId || 'sem-fornecedor') + '/' + l.id + '-c' + Date.now() + '.' + a.ext;
+        return sbCliente.storage.from(BUCKET_LAUDOS).upload(caminho, a.blob, { contentType: a.mime || undefined, upsert: false }).then(function(r) {
+          if (r.error) throw r.error;
+          velho = l.caminho || '';
+          Object.assign(dados, { caminho: caminho, nomeArquivo: a.nome, mime: a.mime, tamanho: a.blob.size });
+        });
+      });
+    }
+    return envio.then(function() { return supGravar([{ op: 'update', col: SUP_COL.laudos, id: l.id, data: dados }]); })
+      .then(function() {
+        if (velho && velho !== dados.caminho) sbCliente.storage.from(BUCKET_LAUDOS).remove([velho]).then(function(r) { if (r.error) console.warn('arquivo antigo do laudo', r.error); }, function(e) { console.warn('arquivo antigo do laudo', e); });
+        showToast('Laudo corrigido' + (dados.validade ? ' (validade ' + formatDateBR(dados.validade) + ').' : '.'));
+      });
   }
   function laAtualizar(insSel) {
     var f = fornPorId(document.getElementById('la-forn').value), t = laudoTipo(document.getElementById('la-tipo').value);
@@ -25746,7 +25805,25 @@
   }
   // Cancelar (com motivo): no pedido, na cotação e na aprovação da diretoria; depois de aprovada para comprar, não.
   var OC_CANCELA = ['pedido', 'cotacao', 'justificativa', 'aprovacao'];
-  function ocPodeCancelar(o) { return !!o && OC_CANCELA.indexOf(o.status) >= 0 && ocVeCompleta(o); }
+  // quem cancela (02/12/2026): quem pediu, quem autoriza o pedido do setor (coordenador, supervisor ou gerente do setor, o
+  // substituto), quem assinou a autorização, Compras e a diretoria; para os outros o botão não aparece. Vale com a aba
+  // Compras "só inclui" (o banco faz o mesmo, 0068).
+  function ocPodeCancelar(o) {
+    if (!o || OC_CANCELA.indexOf(o.status) < 0 || !session) return false;
+    if (session.role === 'admin' || ocVeTudo() || ocMinha(o)) return true;
+    var e = ocEu();
+    return !!(e && (ocAutoriza(e.m, o) || (!!o.coord && !!e.m.id && o.coord.id === e.m.id)));
+  }
+  // desfazer a autorização (02/12/2026): a OC volta para "pedido" (aí dá para editar e autorizar de novo) enquanto Compras
+  // não lançou a cotação. Desfaz quem autoriza o setor e quem assinou a autorização (não a automática, da gestão).
+  function ocPodeDesfazer(o) {
+    if (!o || o.status !== 'cotacao' || !session || !o.coord || o.coord.automatica || o.coord.decisao !== 'aprovado' || o.cotacao || (o.recotacoes || []).length) return false;
+    if (session.role === 'admin') return true;
+    var e = ocEu();
+    return !!(e && (ocAutoriza(e.m, o) || (!!e.m.id && o.coord.id === e.m.id)));
+  }
+  // o que a edição do pedido muda (para saber se o pedido mudou enquanto a tela de edição estava aberta ou pausada)
+  function ocMarcaPedido(o) { return o ? JSON.stringify([o.status || '', o.setor || '', o.urgencia || 'normal', o.obs || '', (o.itens || []).map(function(it) { return [it.descricao || '', Number(it.quantidade) || 0, it.unidade || '', it.aplicacao || '', it.link || '', (it.fotos || []).length]; })]) : ''; }
   function ocQuemSou() { var e = ocEu(); return e ? { nome: e.m.nome, id: e.m.id || '' } : { nome: quemSessao() || 'Escritório', id: '' }; }
   function ocPodeComprar(m) { return ocPodeEtapa(m, 'compra'); }
   // gestão: quem autoriza pedidos (Cadastros › Compras), diretoria (ou área Gestão) — o pedido dela já sai autorizado
@@ -25890,6 +25967,7 @@
     if (o.status === 'recebido') acoes.push('<button class="btn-text" data-oc="conferir" data-id="' + id + '"><b>Fazer a conferência</b> (' + escapeHtml(ocQuemFaz('conferencia')) + ')</button>');
     if (o.status === 'conferido') acoes.push('<button class="btn-text" data-oc="entrega" data-id="' + id + '"><b>Confirmar entrega</b> (quem pediu' + (o.pedido && o.pedido.nome ? ': ' + escapeHtml(o.pedido.nome) : '') + ')</button>');
     acoes.push('<button class="btn-text" data-oc="ver" data-id="' + id + '">Detalhes</button>');
+    if (ocPodeDesfazer(o)) acoes.push('<button class="btn-text" data-oc="desfazer" data-id="' + id + '">Desfazer a autorização</button>');
     if (ocPodeCancelar(o)) acoes.push('<button class="btn-text danger" data-oc="cancelar" data-id="' + id + '">Cancelar</button>');
     var atraso = o.compra && o.compra.previsao && o.status === 'comprado' && o.compra.previsao < hoje;
     return '<div class="frete-item est-' + st.cls + ' oc-card">' +
@@ -25900,6 +25978,7 @@
       }).join('') + '</ul>' +
       '<div class="frete-sub">Pedido por ' + escapeHtml(ocQuem(o.pedido)) + '</div>' +
       (o.edicao ? '<div class="frete-sub">Alterado por ' + escapeHtml(ocQuem(o.edicao)) + ((o.edicoes || []).length > 1 ? ' (' + o.edicoes.length + ' alterações)' : '') + ', antes da cotação' + (o.edicao.motivo ? ': ' + escapeHtml(o.edicao.motivo) : '') + '</div>' : '') +
+      (o.autorizacaoDesfeita ? '<div class="frete-sub">' + escapeHtml(ocDesfeitaTexto(o.autorizacaoDesfeita)) + '</div>' : '') +
       (o.status === 'pedido' ? '<div class="frete-sub">Dá para editar até ir para a cotação.</div>' : '') +
       (ocAusenteTexto(o) ? '<div class="frete-sub oc-ausente">🔁 ' + escapeHtml(ocAusenteTexto(o)) + '</div>' : '') +
       (v ? '<div class="frete-sub">Cotação escolhida: <b>' + escapeHtml(fmtBRL(Number(v.valor) || 0)) + '</b> · ' + escapeHtml(v.fornecedor) + (v.prazo ? ' · entrega em ' + v.prazo + (Number(v.prazo) === 1 ? ' dia' : ' dias') : '') + '</div>' : '') +
@@ -25911,6 +25990,7 @@
       ((o.status === 'reprovada' || o.status === 'cancelada') ? '<div class="frete-sub alerta">' + escapeHtml(o.status === 'cancelada' ? ocCanceladaTexto(o) : 'Reprovada por ' + ((o.aprovacao && o.aprovacao.decisao === 'reprovado') ? o.aprovacao.nome + ': ' + (o.aprovacao.obs || '') : (o.coord ? o.coord.nome + ': ' + (o.coord.obs || '') : ''))) + '</div>' : '') +
       '<div class="frete-acoes">' + acoes.join('') + '</div></div>';
   }
+  function ocDesfeitaTexto(d) { return 'Autorização desfeita por ' + ocQuem(d) + (d.autorizou && d.autorizou.nome ? ' (tinha sido autorizada por ' + ocNomeCurto(d.autorizou.nome) + ')' : '') + (d.motivo ? ': ' + d.motivo : ''); }
   function ocCompraTexto(o, atraso) {
     var c = o.compra || {};
     return 'Comprado' + (c.nome ? ' por ' + escapeHtml(c.nome) + ' em ' + escapeHtml(formatDateTimeBR(c.em)) : '') + (c.fornecedor ? ' · ' + escapeHtml(c.fornecedor) : '') +
@@ -26022,6 +26102,7 @@
     else if (a === 'entrega' && o) abrirEntregaOc(o);
     else if (a === 'editar' && o) abrirPedidoCompra(o);
     else if (a === 'cancelar' && o) abrirCancelarOc(o);
+    else if (a === 'desfazer' && o) abrirDesfazerAutorizacao(o);
     else if (a === 'aus-nova') ocAbrirAusencia(null);
     else if (a === 'aus-editar') ocAbrirAusencia(ocAusPorId(b.dataset.id));
     else if (a === 'aus-hist') ocAbrirHistoricoAusencia(ocAusPorId(b.dataset.id));
@@ -26033,7 +26114,7 @@
   }
   // cancelar com motivo (04/11/2026): no pedido, na cotação ou na aprovação da diretoria
   function abrirCancelarOc(o) {
-    if (!ocPodeCancelar(o)) { showToast('Esta OC já foi aprovada para comprar: não dá mais para cancelar.'); return; }
+    if (!ocPodeCancelar(o)) { showToast(o && OC_CANCELA.indexOf(o.status) >= 0 ? 'Cancela quem pediu, quem autoriza o pedido do setor, Compras ou a diretoria.' : 'Esta OC já foi aprovada para comprar: não dá mais para cancelar.'); return; }
     gerAbrir({
       titulo: 'Cancelar · OC nº ' + o.numero, botao: 'Cancelar a OC',
       html: ocResumoHtml(o) +
@@ -26043,12 +26124,36 @@
         var motivo = gerVal('oc-canc-motivo').replace(/\s+/g, ' ');
         if (motivo.length < 3) return gerErro('Escreva o motivo do cancelamento.');
         var f = ocPorId(o.id);
-        if (!ocPodeCancelar(f)) return gerErro('Esta OC já foi aprovada para comprar (ou já foi encerrada): não dá mais para cancelar.');
+        if (!ocPodeCancelar(f)) return gerErro(f && OC_CANCELA.indexOf(f.status) >= 0 ? 'Cancela quem pediu, quem autoriza o pedido do setor, Compras ou a diretoria.' : 'Esta OC já foi aprovada para comprar (ou já foi encerrada): não dá mais para cancelar.');
         var quem = ocQuemSou(), agora = new Date().toISOString();
         var canc = { nome: quem.nome, id: quem.id, ref: minhaRef(), em: agora, motivo: motivo, etapa: f.status };
         var btn = document.getElementById('btn-ger-submit'); btn.disabled = true;
         ocGravar(f.id, { status: 'cancelada', canceladaEm: agora, canceladaPor: quem.nome, cancelamento: canc, atualizadoEm: agora })
           .then(function() { btn.disabled = false; gerFechar(); showToast('OC nº ' + f.numero + ' cancelada.'); })
+          .catch(function(err) { btn.disabled = false; falhaOc(err); });
+        return false;
+      }
+    });
+  }
+
+  // desfazer a autorização (02/12/2026): volta para "pedido", com o motivo; guarda quem desfez e quem tinha autorizado
+  function abrirDesfazerAutorizacao(o) {
+    if (!ocPodeDesfazer(o)) { showToast(o && o.status === 'cotacao' && o.cotacao ? 'Compras já lançou a cotação: não dá mais para desfazer a autorização (dá para cancelar).' : 'Desfaz a autorização quem autoriza o pedido do setor, enquanto Compras não lançou a cotação.'); return; }
+    gerAbrir({
+      titulo: 'Desfazer a autorização · OC nº ' + o.numero, botao: 'Desfazer a autorização',
+      html: ocResumoHtml(o) +
+        '<p class="hint">Autorizada por <b>' + escapeHtml(ocQuem(o.coord)) + '</b>. A OC volta para <b>aguardando a autorização</b>: aí dá para <b>editar o pedido</b> e autorizar de novo. Fica registrado quem desfez, quando e o motivo. Depois que Compras lançar a cotação, não dá mais para desfazer.</p>' +
+        '<label>Motivo <span class="req">*</span><input type="text" id="oc-desf-motivo" maxlength="200" autocomplete="off" placeholder="Ex.: a quantidade estava errada" /></label>',
+      salvar: function() {
+        var motivo = gerVal('oc-desf-motivo').replace(/\s+/g, ' ');
+        if (motivo.length < 3) return gerErro('Escreva o motivo.');
+        var f = ocPorId(o.id);
+        if (!ocPodeDesfazer(f)) return gerErro(f && f.status === 'cotacao' && f.cotacao ? 'Compras acabou de lançar a cotação: não dá mais para desfazer.' : 'Esta OC mudou de etapa: não dá mais para desfazer a autorização.');
+        var quem = ocQuemSou(), agora = new Date().toISOString();
+        var reg = { nome: quem.nome, id: quem.id, ref: minhaRef(), em: agora, motivo: motivo, autorizou: f.coord };
+        var btn = document.getElementById('btn-ger-submit'); btn.disabled = true;
+        ocGravar(f.id, { status: 'pedido', coord: null, autorizacaoDesfeita: reg, desfeitas: (f.desfeitas || []).concat([reg]).slice(-20), atualizadoEm: agora })
+          .then(function() { btn.disabled = false; gerFechar(); showToast('Autorização desfeita: a OC nº ' + f.numero + ' voltou para aguardando a autorização (dá para editar).'); })
           .catch(function(err) { btn.disabled = false; falhaOc(err); });
         return false;
       }
@@ -26069,7 +26174,7 @@
     var setorIni = edita ? edita.setor || '' : pre && pre.setor || '', setores = SETORES_SALA.slice();
     if (setorIni && setores.indexOf(setorIni) < 0) setores.push(setorIni);
     gerAbrir({
-      titulo: edita ? 'Editar pedido · OC nº ' + edita.numero : 'Novo pedido de compra', botao: edita ? 'Salvar alterações' : 'Enviar pedido', itens: itensIni, ocEdita: edita ? edita.id : '',
+      titulo: edita ? 'Editar pedido · OC nº ' + edita.numero : 'Novo pedido de compra', botao: edita ? 'Salvar alterações' : 'Enviar pedido', itens: itensIni, ocEdita: edita ? edita.id : '', ocBase: edita ? ocMarcaPedido(edita) : '',
       html: (edita ? '<p class="hint">Dá para alterar enquanto o pedido espera a autorização do coordenador ou supervisor. <b>Depois que for para a cotação, não dá mais para alterar.</b> A alteração fica registrada com o seu nome e o que estava antes.</p>'
           : '<p class="hint">Descreva o que precisa, a quantidade e onde vai aplicar. O pedido vai para um coordenador ou supervisor autorizar' + (eu && ocDaGestao(eu.m) ? ' — <b>como você é da gestão, ele já sai autorizado e vai direto para a cotação</b>' : '; pedido de quem é da gestão já vai direto para a cotação') + '. Até ir para a cotação, dá para editar.</p>') +
         '<div class="row-2"><label>Setor <span class="req">*</span><select id="oc-setor"><option value="">— escolha —</option>' + setores.map(function(x) { return '<option' + (x === setorIni ? ' selected' : '') + '>' + escapeHtml(x) + '</option>'; }).join('') + '</select></label>' +
@@ -26130,6 +26235,8 @@
             arqs.forEach(function(f, k) { envio = envio.then(function() { return enviarFotoBucket(BUCKET_COMPRAS, 'compras/' + ocId + '/' + (ix + 1) + '-' + (k + 1) + '-' + uid(), f).then(function(c) { it.fotos.push(c); }); }); });
           });
           envio.then(function() { return ocId ? db.collection(OC_COL).doc(ocId).set(dados) : ocGravar(null, dados); })
+            // o número é dado pelo banco (0068): lê a ordem gravada para mostrar o número certo
+            .then(function() { return ocId ? db.collection(OC_COL).doc(ocId).get().then(function(sn) { var d = sn && sn.exists ? sn.data() : null; if (d) { if (db.aplicarLocal) db.aplicarLocal(OC_COL, ocId, d); if (d.numero) dados.numero = d.numero; } }, function() {}) : null; })
             .then(function() { btn.disabled = false; gerFechar(); showToast('Pedido enviado: OC nº ' + dados.numero + (gestao ? '. Pedido da gestão: autorizado na hora, agora é a cotação com compras' + (ocNomesCotacao() ? ' (' + ocNomesCotacao() + ')' : '') + '.' : '. Agora é com quem autoriza (' + setor + ').')); })
             .catch(function(err) { btn.disabled = false; if (err && err.codigo === 'grande') gerErro('Foto grande demais (máximo 8 MB).'); else if (err && !err.codigo && !/permission|42501|row-level/i.test(String(err.message || ''))) gerErro('Não foi possível enviar as fotos ou o pedido agora. Verifique a internet e tente de novo.'); else falhaOc(err); });
         }
@@ -26141,9 +26248,24 @@
     });
   }
   // grava a alteração do pedido (só se ele ainda espera a autorização); guarda quem alterou, quando e o que estava antes
+  // a tela de edição foi aberta (ou pausada) antes de outra alteração: mostra o pedido como está agora, mantém o motivo
+  function ocEdicaoDesatualizada(f) {
+    if (!ger || !ger.ocBase || ocMarcaPedido(f) === ger.ocBase) return false;
+    ger.ocBase = ocMarcaPedido(f);
+    ger.itens = (f.itens || []).map(function(it) { return { descricao: it.descricao || '', quantidade: it.quantidade != null ? String(it.quantidade) : '', unidade: it.unidade || 'un', aplicacao: it.aplicacao || '', link: it.link || '', fotos: (it.fotos || []).slice(0, 3), fotosArq: [], ia: it.ia || null }; });
+    if (!ger.itens.length) ger.itens.push({ descricao: '', quantidade: '', unidade: 'un', aplicacao: '', link: '', fotosArq: [] });
+    var se = document.getElementById('oc-setor'), ug = document.getElementById('oc-urg'), ob = document.getElementById('oc-obs');
+    if (se) { if (f.setor && !Array.prototype.some.call(se.options, function(op) { return op.value === f.setor; })) { var nova = document.createElement('option'); nova.textContent = f.setor; se.appendChild(nova); } se.value = f.setor || ''; }
+    if (ug) ug.value = f.urgencia === 'urgente' ? 'urgente' : 'normal';
+    if (ob) ob.value = f.obs || '';
+    ocRenderItens();
+    gerErro('Este pedido foi alterado depois que esta tela foi aberta' + (f.edicao ? ' (por ' + ocQuem(f.edicao) + ')' : '') + '. A tela agora mostra o pedido como ele está: confira, refaça a sua alteração se ainda precisar e salve de novo.');
+    return true;
+  }
   function ocSalvarEdicao(id, setor, urgencia, itens, obs, motivo) {
     var f = ocPorId(id);
     if (!f || f.status !== 'pedido') return gerErro('Esta OC já foi para a cotação (ou foi encerrada): não dá mais para alterar.');
+    if (ocEdicaoDesatualizada(f)) return false;
     var quem = ocQuemSou(), agora = new Date().toISOString();
     var antes = [ocItensTexto(f), f.setor !== setor ? 'setor ' + (f.setor || '—') : '', (f.urgencia || 'normal') !== urgencia ? 'urgência ' + (f.urgencia || 'normal') : '', (f.obs || '') !== obs ? 'obs.: ' + (f.obs || '—') : ''].filter(Boolean).join(' · ');
     var reg = { nome: quem.nome, id: quem.id, ref: minhaRef(), em: agora, motivo: motivo || '' };
@@ -26157,11 +26279,13 @@
     envio.then(function() {
       var g = ocPorId(id);
       if (!g || g.status !== 'pedido') { var e = new Error('cotacao'); e.codigo = 'cotacao'; throw e; }
+      if (ger && ger.ocBase && ocMarcaPedido(g) !== ger.ocBase) { var e2 = new Error('mudou'); e2.codigo = 'mudou'; throw e2; }
       return ocGravar(id, { setor: setor, urgencia: urgencia, itens: itens, obs: obs, edicao: reg, edicoes: (g.edicoes || []).concat([Object.assign({ antes: antes.slice(0, 600) }, reg)]).slice(-20), atualizadoEm: agora });
     }).then(function() { btn.disabled = false; gerFechar(); showToast('OC nº ' + f.numero + ' alterada.'); })
       .catch(function(err) {
         btn.disabled = false;
         if (err && (err.codigo === 'cotacao' || /oc_travada/.test(String(err.message || '')))) gerErro('Esta OC acabou de ir para a cotação: não dá mais para alterar.');
+        else if (err && err.codigo === 'mudou') ocEdicaoDesatualizada(ocPorId(id));
         else if (err && err.codigo === 'grande') gerErro('Foto grande demais (máximo 8 MB).');
         else falhaOc(err);
       });
@@ -26242,7 +26366,7 @@
   }
   // ----- 2 e 4. autorização (coordenador, supervisor ou gerente) e aprovação da diretoria (Nicolas ou André) -----
   function abrirDecisaoOc(o, etapa) {
-    var coord = etapa === 'coord', v = ocValorEscolhido(o);
+    var coord = etapa === 'coord', v = ocValorEscolhido(o), marcaAoAbrir = ocMarcaPedido(o);
     gerAbrir({
       titulo: (coord ? 'Autorização (coordenador ou supervisor)' : 'Aprovação da diretoria') + ' · OC nº ' + o.numero,
       html: ocResumoHtml(o) + (!coord && o.cotacao ? ocCotacoesHtml(o) : '') + (!coord && o.revisao ? '<p class="hint">' + escapeHtml(ocRevisaoTexto(o)) + '.</p>' : '') +
@@ -26256,6 +26380,9 @@
       acao: function(dec) {
         if (dec === 'oc-editar') { abrirPedidoCompra(ocPorId(o.id) || o); return; }
         if (dec === 'oc-cancelar') { abrirCancelarOc(ocPorId(o.id) || o); return; }
+        var atual = ocPorId(o.id);
+        if (!atual || atual.status !== (coord ? 'pedido' : 'aprovacao')) { gerErro('Esta OC mudou de etapa enquanto esta tela estava aberta' + (atual ? ' (agora: ' + ((OC_STATUS[atual.status] || {}).txt || atual.status).toLowerCase() + ')' : '') + '. Feche e abra a OC de novo.'); return; }
+        if (coord && ocMarcaPedido(atual) !== marcaAoAbrir) { gerErro('O pedido foi alterado' + (atual.edicao ? ' por ' + ocQuem(atual.edicao) : '') + ' enquanto esta tela estava aberta. Feche e abra de novo para ver como ficou antes de autorizar.'); return; }
         var obs = gerVal('oc-dec-obs');
         if ((dec === 'reprovado' || dec === 'recotar') && !obs) { gerErro(dec === 'recotar' ? 'Escreva o que precisa mudar na cotação.' : 'Escreva o motivo da reprovação.'); return; }
         var onde = coord ? [function(m) { return ocPodeEtapa(m, 'coord'); }, 'autoriza pedidos de compra (' + ocCargosEtapa('coord') + ')', '', function(m) { return ocAutoriza(m, o) ? null : (o.pedido && o.pedido.id === m.id && ocSubstituidos(m).length ? m.nome + ' não autoriza o próprio pedido no lugar do gestor.' : m.nome + ' não autoriza compras de ' + o.setor + '.'); }]
@@ -26514,6 +26641,7 @@
     gerAbrir({
       titulo: 'OC nº ' + o.numero + ' · ' + st.txt,
       html: ocPassosHtml(o) + ocResumoHtml(o) + ocCotacoesHtml(o) +
+        (o.numeroAntigo != null && String(o.numeroAntigo) !== String(o.numero) ? '<p class="field-hint">Os números das OCs foram refeitos em 02/12/2026 (estavam repetidos): esta era a OC nº ' + escapeHtml(String(o.numeroAntigo)) + '.</p>' : '') +
         '<h3 class="q-plano-t">Assinaturas</h3><ol class="oc-tl">' +
           linha('1 · Pedido', o.pedido) + linha('2 · Coordenador/supervisor', o.coord) +
           linha('3 · Cotação', o.cotacao, v ? ' · escolhida ' + v.fornecedor + ' ' + fmtBRL(Number(v.valor) || 0) : '') +
@@ -26527,10 +26655,13 @@
           var dc = d.conferencia || {}; return '<li class="neg"><b>Devolvido</b><span>' + escapeHtml(ocQuem(dc) + (dc.obs ? ': ' + dc.obs : '') + (d.recebimento ? ' · recebido antes por ' + d.recebimento.nome : '')) + '</span></li>'; }).join('') + '</ol>' : '') +
         ((o.edicoes || []).length ? '<h3 class="q-plano-t">Alterações antes da cotação</h3><ol class="oc-tl">' + o.edicoes.map(function(e) {
           return '<li class="ok"><b>Alterado</b><span>' + escapeHtml(ocQuem(e) + (e.motivo ? ' · motivo: ' + e.motivo : '') + (e.antes ? ' · antes: ' + e.antes : '')) + '</span></li>'; }).join('') + '</ol>' : '') +
+        ((o.desfeitas || []).length ? '<h3 class="q-plano-t">Autorizações desfeitas</h3><ol class="oc-tl">' + o.desfeitas.map(function(d) {
+          return '<li class="neg"><b>Desfeita</b><span>' + escapeHtml(ocQuem(d) + (d.autorizou && d.autorizou.nome ? ' · tinha sido autorizada por ' + ocQuem(d.autorizou) : '') + (d.motivo ? ' · motivo: ' + d.motivo : '')) + '</span></li>'; }).join('') + '</ol>' : '') +
         (o.status === 'cancelada' ? '<p class="sup-aviso">' + escapeHtml(ocCanceladaTexto(o) + (o.canceladaEm ? ' — ' + formatDateTimeBR(o.canceladaEm) : '')) + '</p>' : '') +
-        (ocPodeEditar(o) || ocPodeCancelar(o) ? '<div class="frete-acoes">' + (ocPodeEditar(o) ? '<button type="button" class="btn-text" data-ger="oc-editar">Editar pedido</button>' : '') + (ocPodeCancelar(o) ? '<button type="button" class="btn-text danger" data-ger="oc-cancelar">Cancelar a OC</button>' : '') + '</div>' : ''),
+        (ocPodeEditar(o) || ocPodeCancelar(o) || ocPodeDesfazer(o) ? '<div class="frete-acoes">' + (ocPodeEditar(o) ? '<button type="button" class="btn-text" data-ger="oc-editar">Editar pedido</button>' : '') + (ocPodeDesfazer(o) ? '<button type="button" class="btn-text" data-ger="oc-desfazer">Desfazer a autorização</button>' : '') + (ocPodeCancelar(o) ? '<button type="button" class="btn-text danger" data-ger="oc-cancelar">Cancelar a OC</button>' : '') + '</div>' : ''),
       acao: function(a) {
         if (a === 'oc-editar') abrirPedidoCompra(ocPorId(o.id) || o);
+        else if (a === 'oc-desfazer') abrirDesfazerAutorizacao(ocPorId(o.id) || o);
         else if (a === 'oc-cancelar') abrirCancelarOc(ocPorId(o.id) || o);
       }
     });
@@ -28153,6 +28284,8 @@
     document.getElementById('f-equipe-vendas').checked = !!(m && m.veVendas);
     document.getElementById('f-equipe-antecip').checked = !!(m && m.veAntecipacoes);
     document.getElementById('f-equipe-prodext').checked = !!(m && m.veProdExternas);
+    document.getElementById('f-equipe-mp-forn').checked = !!(m && m.mpEditaForn);
+    document.getElementById('f-equipe-mp-laudos').checked = !!(m && m.mpEditaLaudos);
     document.getElementById('f-equipe-atende-ti').checked = !!(m && m.atendeTi);
     document.getElementById('f-equipe-atende-predial').checked = !!(m && m.atendePredial);
     document.getElementById('f-equipe-lanc-prod').checked = !!(m && m.veLancProducao);
@@ -28288,7 +28421,7 @@
         qualAprovacao: document.getElementById('f-equipe-qual-aprovacao').checked, qualAprova: document.getElementById('f-equipe-qual-aprova').checked,
         coordenador: coordS, setores: setoresS, compras: comprasS, aprovaCompra: aprovC, cargo: cargo, area: area,
         superiorId: superiorId, aniversario: anivD ? anivM + '-' + anivD : '', homenagens: homen, veOrganograma: document.getElementById('f-equipe-org').checked,
-        veBrindes: document.getElementById('f-equipe-brindes').checked, veMarketing: document.getElementById('f-equipe-mkt').checked, veVendas: document.getElementById('f-equipe-vendas').checked, veAntecipacoes: document.getElementById('f-equipe-antecip').checked, veProdExternas: document.getElementById('f-equipe-prodext').checked, atendeTi: document.getElementById('f-equipe-atende-ti').checked, atendePredial: document.getElementById('f-equipe-atende-predial').checked, veLancProducao: document.getElementById('f-equipe-lanc-prod').checked, confirmaProducao: document.getElementById('f-equipe-conf-prod').checked, configuraPcp: document.getElementById('f-equipe-cfg-pcp').checked, editaOpConcluida: document.getElementById('f-equipe-op-concl').checked,
+        veBrindes: document.getElementById('f-equipe-brindes').checked, veMarketing: document.getElementById('f-equipe-mkt').checked, veVendas: document.getElementById('f-equipe-vendas').checked, veAntecipacoes: document.getElementById('f-equipe-antecip').checked, veProdExternas: document.getElementById('f-equipe-prodext').checked, mpEditaForn: document.getElementById('f-equipe-mp-forn').checked, mpEditaLaudos: document.getElementById('f-equipe-mp-laudos').checked, atendeTi: document.getElementById('f-equipe-atende-ti').checked, atendePredial: document.getElementById('f-equipe-atende-predial').checked, veLancProducao: document.getElementById('f-equipe-lanc-prod').checked, confirmaProducao: document.getElementById('f-equipe-conf-prod').checked, configuraPcp: document.getElementById('f-equipe-cfg-pcp').checked, editaOpConcluida: document.getElementById('f-equipe-op-concl').checked,
         aprovaCliente: document.getElementById('f-equipe-aprova-cli').checked, gestorDocumentos: document.getElementById('f-equipe-gestor-docs').checked, labValida: document.getElementById('f-equipe-lab-valida').checked, labGerencia: document.getElementById('f-equipe-lab-gerencia').checked, labRT: document.getElementById('f-equipe-lab-rt').checked, linhaProducao: document.getElementById('f-equipe-linha-prod').value, turnoProducao: document.getElementById('f-equipe-turno-prod').value, alertaEstoque: document.getElementById('f-equipe-alerta-est').checked };
       if (editingMembroId && membroAtual && nome !== (membroAtual.nomeCompleto || membroAtual.nome)) patch.nome = nome;
       return (editingMembroId
@@ -29268,7 +29401,7 @@
   function permData(iso) { var d = new Date(iso); if (!iso || isNaN(d.getTime())) return ''; var z = function(n) { return (n < 10 ? '0' : '') + n; }; return formatDateBR(d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate())); }
   var permUi = { grupo: '', busca: '', area: '', soApp: false, histAberto: false, hist: null, histCarregando: false, histFim: false, montado: false };
   var PERM_GRUPOS = [['abas', 'Abas do escritório'], ['abasM', 'Abas da senha mestre'], ['perfil', 'Abas pelo perfil'], ['mods', 'Módulos da fábrica'], ['assina', 'Assinaturas'],
-    ['compras', 'Compras'], ['producao', 'Produção e PCP'], ['lab', 'Laboratório e documentos'], ['outros', 'Chamados e avisos'], ['esp', 'Permissões especiais']];
+    ['compras', 'Compras'], ['mp', 'Matéria-prima por área'], ['producao', 'Produção e PCP'], ['lab', 'Laboratório e documentos'], ['outros', 'Chamados e avisos'], ['esp', 'Permissões especiais']];
   var PERM_CURTO = { paletes: 'Paletes', producao: 'Produção e PCP', materia: 'Matéria-prima', trocas: 'Trocas' };
   var PERM_ABA_DESC = { cargas: 'Lançar, alterar e acompanhar as cargas', paletes: 'Paletes e chapatex dos clientes', estoque: 'Estoque da fábrica e a produção hora a hora',
     producao: 'Ordens de produção, PCP e indicadores', materia: 'Matéria-prima e insumos', agenda: 'Agenda de recebimentos', salas: 'Reserva de salas', qualidade: 'Inspeções, laboratório e documentos',
@@ -29300,6 +29433,8 @@
     ['coordenador', 'compras', 'Autoriza pedidos', 'Autoriza pedidos de compra antes da cotação', 'Dos setores marcados no perfil (em branco: os da área)', false, permCargoEtapa('coord')],
     ['compras', 'compras', 'Cotações', 'Assistente de compras (faz as cotações)', 'Lança as cotações e marca como comprado', false, permCargoEtapa('cotacao')],
     ['aprovaCompra', 'compras', 'Aprova compras', 'Aprova compras na etapa final', 'Aprovação da diretoria', true, permCargoEtapa('aprovacao')],
+    ['mpEditaForn', 'mp', 'Edita fornecedores', 'Matéria-prima: edita Fornecedores', 'Inclui e altera fornecedores mesmo com a aba Matéria-prima “só visualiza” ou “só inclui”'],
+    ['mpEditaLaudos', 'mp', 'Edita laudos', 'Matéria-prima: edita Laudos', 'Inclui, corrige e exclui laudos mesmo com a aba Matéria-prima “só visualiza” ou “só inclui”'],
     ['veLancProducao', 'producao', 'Lançamentos', 'Vê e corrige os lançamentos da produção', 'Produção › Lançamentos'],
     ['confirmaProducao', 'producao', 'Confirma produção', 'Confirma a produção (PCP)', 'O apontado entra no estoque e conclui a OP (precisa da aba Produção em Edita)'],
     ['configuraPcp', 'producao', 'Configura PCP', 'Configura o PCP', 'Turnos, dias, pausas, exceções do calendário e capacidade'],
@@ -29373,7 +29508,7 @@
     var cols = permColunas(), sem = [], sens = [];
     cols.forEach(function(c) {
       var quem = pess.filter(function(p) { return permValor(p.m, p.x, p.l, c).v; });
-      if (!quem.length && c.tipo === 'marca' && c.grupo !== 'perfil' && c.campo !== 'qualAprovacao') sem.push(c.nome);
+      if (!quem.length && c.tipo === 'marca' && c.grupo !== 'perfil' && c.grupo !== 'mp' && c.campo !== 'qualAprovacao') sem.push(c.nome);
       if (c.sens && quem.length) sens.push({ c: c, nomes: quem.map(function(p) { return primeiroNome(permNome(p.m)) + (permValor(p.m, p.x, p.l, c).fonte ? ' (pelo cargo)' : ''); }) });
     });
     var parados = pess.filter(function(p) { return p.x && permParado(p.uso, p.x.em); }).map(function(p) { return permNome(p.m) + (p.uso ? ' (usou ' + permData(p.uso) + ')' : ' (nunca usou)'); });
@@ -36679,7 +36814,7 @@
     var OC_CAMPOS_DO_PEDIDO = ['setor', 'urgencia', 'itens', 'obs', 'edicao', 'edicoes', 'cancelamento', 'canceladaEm', 'canceladaPor', 'numero', 'pedido', 'criadoEm'];
     function ocSoAssinatura(col, patch) {
       if (col !== 'compras-ordens' || !patch || !session || session.role !== 'equipe' || nivelDaAba(ui.tab) === 'ver') return false;
-      if (patch.status === 'cancelada') return false;
+      if (patch.status === 'cancelada' || patch.status === 'pedido') return false; // cancelar e desfazer a autorização não são assinatura
       return !Object.keys(patch).some(function(k) { return OC_CAMPOS_DO_PEDIDO.indexOf(k.split('.')[0]) >= 0; });
     }
     // Compras (19/11/2026, tarde): quem fez o pedido cancela e edita o próprio pedido mesmo com a aba Compras "só inclui",
@@ -36706,6 +36841,20 @@
       var e = ocEu(), oc = ocPorId(id) || Object.assign({ id: id }, o);
       return !!(e && (ocVeTudo() || ocAutoriza(e.m, oc)));
     }
+    // Compras (02/12/2026): quem autoriza o pedido do setor (e quem assinou a autorização), Compras e a diretoria cancelam
+    // até a diretoria aprovar, e quem autoriza desfaz a autorização enquanto Compras não lançou a cotação, mesmo com a aba
+    // Compras "só inclui", sempre com o motivo. Só os campos do cancelamento (ou da autorização desfeita) mudam (0068).
+    function ocAutorizaAltera(col, id, patch) {
+      if (col !== 'compras-ordens' || !patch || !session || session.role !== 'equipe' || nivelDaAba(ui.tab) === 'ver') return false;
+      var o = cache[col] && cache[col][id];
+      if (!o) return false;
+      var oc = ocPorId(id) || Object.assign({ id: id }, o);
+      var so = function(l) { return Object.keys(patch).every(function(k) { return l.indexOf(k.split('.')[0]) >= 0; }); };
+      var mot = function(x) { return String((x && x.motivo) || '').trim().length >= 3; };
+      if (patch.status === 'cancelada') return so(['status', 'cancelamento', 'canceladaEm', 'canceladaPor', 'atualizadoEm']) && mot(patch.cancelamento) && ocPodeCancelar(oc);
+      if (patch.status === 'pedido') return so(['status', 'coord', 'autorizacaoDesfeita', 'desfeitas', 'atualizadoEm']) && mot(patch.autorizacaoDesfeita) && ocPodeDesfazer(oc);
+      return false;
+    }
     // Qualidade (30/11/2026): quem aprova os lançamentos aprova ou devolve, e quem lançou responde a devolução, mesmo com a
     // aba Qualidade "só inclui": só o campo aprovacao muda.
     function qAprovAltera(col, id, patch) {
@@ -36729,22 +36878,24 @@
           });
         },
         set: function(dados, opts) {
-          if (soInclui() && jaExiste(col, id)) return recusaSoInclui();
-          var bn = barrarNivel(col, id, 'set'); if (bn) return bn;
+          var mpOk = mpEditaColecao(col);
+          if (soInclui() && jaExiste(col, id) && !mpOk) return recusaSoInclui();
+          var bn = mpOk ? null : barrarNivel(col, id, 'set'); if (bn) return bn;
           var sp = separar(dados);
           return rpc('doc_gravar', { p_colecao: col, p_id: id, p_dados: sp.dados, p_mesclar: !!(opts && opts.merge), p_uniao: sp.uniao })
             .then(function(novo) { aplicar(col, id, novo || {}); });
         },
         update: function(patch) {
-          var assina = ocSoAssinatura(col, patch) || ocDonoAltera(col, id, patch) || ocEtapaAltera(col, id, patch) || chAlteraChamado(col, id) || qAprovAltera(col, id, patch) || tfAltera(col, id);
+          var assina = ocSoAssinatura(col, patch) || ocDonoAltera(col, id, patch) || ocEtapaAltera(col, id, patch) || ocAutorizaAltera(col, id, patch) || chAlteraChamado(col, id) || qAprovAltera(col, id, patch) || tfAltera(col, id) || mpEditaColecao(col);
           if (soInclui() && !assina) return recusaSoInclui();
           var bn = assina ? null : barrarNivel(col, id, 'update'); if (bn) return bn;
           return rpc('doc_atualizar', { p_colecao: col, p_id: id, p_dados: separar(patch).dados })
             .then(function(novo) { aplicar(col, id, novo || {}); });
         },
         delete: function() {
-          if (soInclui()) return recusaSoInclui();
-          var bn = barrarNivel(col, id, 'delete'); if (bn) return bn;
+          var mpOk = col === 'fornecedores-laudos' && mpEditaColecao(col);
+          if (soInclui() && !mpOk) return recusaSoInclui();
+          var bn = mpOk ? null : barrarNivel(col, id, 'delete'); if (bn) return bn;
           return sb.from('docs').delete().eq('colecao', col).eq('id', id).then(function(r) {
             if (r.error) throw r.error;
             aplicar(col, id, null);
@@ -36795,8 +36946,9 @@
           delete: function(ref) { ops.push({ op: 'delete', colecao: ref._col, id: ref.id }); },
           commit: function() {
             if (!ops.length) return Promise.resolve();
-            if (soInclui() && ops.some(function(o) { return o.op !== 'set' || jaExiste(o.colecao, o.id); })) return recusaSoInclui();
-            for (var oi = 0; oi < ops.length; oi++) { var bn = barrarNivel(ops[oi].colecao, ops[oi].id, ops[oi].op); if (bn) return bn; }
+            var mpOk = function(o) { return mpEditaColecao(o.colecao) && (o.op !== 'delete' || o.colecao === 'fornecedores-laudos'); };
+            if (soInclui() && ops.some(function(o) { return !mpOk(o) && (o.op !== 'set' || jaExiste(o.colecao, o.id)); })) return recusaSoInclui();
+            for (var oi = 0; oi < ops.length; oi++) { if (mpOk(ops[oi])) continue; var bn = barrarNivel(ops[oi].colecao, ops[oi].id, ops[oi].op); if (bn) return bn; }
             return rpc('docs_lote', { p_ops: ops }).then(function(res) {
               (res || []).forEach(function(x) { aplicar(x.colecao, x.id, x.data); });
             });
