@@ -15993,7 +15993,7 @@
     });
     mp.ordens.forEach(function(o) {
       if (o.status !== 'concluida') return;
-      (o.produzido || o.itens || []).forEach(function(it) { var c = String(o.concluidoEm || ''); if (!ultConc[it.produtoId] || c > ultConc[it.produtoId]) ultConc[it.produtoId] = c; });
+      (o.semEntrada ? o.itens || [] : o.produzido || o.itens || []).forEach(function(it) { var c = String(o.concluidoEm || ''); if (!ultConc[it.produtoId] || c > ultConc[it.produtoId]) ultConc[it.produtoId] = c; });
     });
     estoqueMovs.filter(function(m) { return m.tipo === 'entrada' && m.porHora && Number(m.quantidade) > 0; })
       .sort(function(a, b) { return String(a.criadoEm || a.em || '').localeCompare(String(b.criadoEm || b.em || '')); })
@@ -16138,7 +16138,7 @@
   }
   // desfazer a conclusão: sai do estoque só a entrada feita na conclusão (a diferença); os lançamentos confirmados ficam
   function desfazerConclusao(o) {
-    var ops = [{ op: 'update', col: MP_COL.ordens, id: o.id, data: { status: 'aberta', concluidoEm: '', produzido: [], consumo: [], dataProducao: '' } }];
+    var ops = [{ op: 'update', col: MP_COL.ordens, id: o.id, data: { status: 'aberta', concluidoEm: '', produzido: [], consumo: [], dataProducao: '', semEntrada: null } }];
     estoqueMovs.filter(function(m) { return m.opId === o.id && !m.porHora; }).forEach(function(m) { ops.push({ op: 'delete', col: 'estoque', id: m.id }); });
     mpGravar(ops).then(function() { showToast('Conclusão desfeita: a OP nº ' + o.numero + ' voltou a ficar aberta.'); })
       .catch(function(e) { console.error('desfazer OP', e); showToast('Não foi possível desfazer agora.'); });
@@ -16453,7 +16453,7 @@
     function soma(x, sinal) {
       if (!x || !x.porHora || !x.opId || x.pendente) return;
       var o = mp.ordens.find(function(y) { return y.id === x.opId; });
-      if (!o || o.status !== 'concluida') return;
+      if (!o || o.status !== 'concluida' || o.semEntrada) return; // encerrada sem entrada: o apontamento não muda a OP
       var d = delta[o.id] = delta[o.id] || {};
       d[x.produtoId] = (d[x.produtoId] || 0) + sinal * (Number(x.quantidade) || 0);
     }
@@ -18062,7 +18062,7 @@
       l.map(function(o) {
         var por = o.concluidoPor && (o.concluidoPor.nome || o.concluidoPor);
         return '<tr class="pcp-tr" data-op="' + escapeHtml(o.id) + '" tabindex="0"><td>' + escapeHtml(formatDateBR(dataProducaoOp(o))) + '</td><td>' + escapeHtml(phLinhaNome(o.linha || opLinha(o).id) || '—') + '</td><td><b>' + escapeHtml('OP nº ' + (o.numero || '—')) + '</b></td>' +
-          '<td>' + escapeHtml(resumoItensOp(o.itens || [])) + '</td><td>' + escapeHtml(Array.isArray(o.produzido) && o.produzido.length ? resumoItensOp(o.produzido) : '—') + '</td><td>' + escapeHtml(por || '—') + '</td></tr>';
+          '<td>' + escapeHtml(resumoItensOp(o.itens || [])) + '</td><td>' + escapeHtml(o.semEntrada ? 'encerrada sem entrada' : Array.isArray(o.produzido) && o.produzido.length ? resumoItensOp(o.produzido) : '—') + '</td><td>' + escapeHtml(por || '—') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
   }
   function pcpBlocoHtml(b) {
@@ -18304,6 +18304,7 @@
       else if (ex.estado === 'rodando') acoes += '<button type="button" class="btn btn-secondary btn-sm" data-ger="pcp-pausar">⏸ Pausar</button>';
       else if (ex.estado === 'pausada') acoes += '<button type="button" class="btn btn-primary btn-sm" data-ger="pcp-retomar">▶ Retomar</button>';
       acoes += '<button type="button" class="btn-text" data-ger="pcp-concluir">Concluir</button>';
+      if (emExec || r.feito > 0) acoes += '<button type="button" class="btn-text danger" data-ger="pcp-encerrar">Encerrar sem entrada</button>';
     }
     var hist = (base && base.historico || []).slice().reverse();
     var html = '<div class="pcp-det">' + pcpCardHtml({ o: o, r: r, primeiro: true, ultimo: true }, ins, true) + (r.and ? opAndamentoHtml(r.and) : '') +
@@ -18312,6 +18313,7 @@
         '<dt>Linha</dt><dd>' + escapeHtml(r.linha ? phLinhaNome(r.linha) + ' · ' + (r.pos + 1) + 'º na sequência' : 'sem linha') + '</dd>' +
         '<dt>Quantidade</dt><dd>' + pcpQtdDetHtml(r) + '</dd>' +
         '<dt>Situação da OP</dt><dd>' + escapeHtml(ex.estado === 'rodando' ? 'em execução' : ex.estado === 'pausada' ? 'pausada' + (ex.motivo ? ' (' + ex.motivo + ')' : '') : ex.estado === 'concluida' ? 'concluída' : 'planejada') + (ex.inicioEm ? escapeHtml(' · começou ' + formatDateTimeBR(ex.inicioEm)) : '') + '<span class="est-sub">definida pelo PCP; parada de máquina não muda a situação da OP</span></dd>' +
+        (o.semEntrada ? '<dt>Encerrada</dt><dd>' + escapeHtml(opSemEntradaTexto(o)) + '</dd>' : '') +
         '<dt>Finalidade</dt><dd>' + escapeHtml(PCP_FIN[o.finalidade] || 'não informada') + '</dd>' +
         '<dt>Urgência</dt><dd>' + escapeHtml(urgenciaOp(o).nome) + '</dd>' +
         (o.obs ? '<dt>Instruções</dt><dd>' + escapeHtml(o.obs) + '</dd>' : '') +
@@ -18335,6 +18337,7 @@
         else if (a === 'pcp-desfazer') { gerFechar(); mpGravar([{ op: 'update', col: MP_COL.ordens, id: id, data: { rasc: null } }]).then(function() { showToast('Mudanças do rascunho desfeitas nesta OP.'); }); }
         else if (a === 'pcp-excluir') pcpExcluirOp(ef);
         else if (a === 'pcp-concluir' && base) { gerFechar(); abrirOpConcluir(base); }
+        else if (a === 'pcp-encerrar' && base) { gerFechar(); abrirOpEncerrar(base); }
         else if (a === 'pcp-pausar' && base) { gerFechar(); abrirPausaOp(base); }
         else if (a === 'pcp-retomar' && base) { gerFechar(); pcpEvento(base, 'retomar', ''); }
         else if (a === 'pcp-iniciar' && base) {
@@ -18350,7 +18353,7 @@
   }
   function pcpExcluirOp(o) {
     var r = (pcpPlanoM('rascunho').porId[o.id]) || {};
-    if (opEmProducao(o) || r.feito > 0) { gerErro('A OP já tem produção: conclua ou ajuste os apontamentos na Produção.'); return; }
+    if (opEmProducao(o) || r.feito > 0) { gerErro(pcpPodeAdmOp() ? 'A OP já tem produção: conclua (dá entrada no estoque) ou use “Encerrar sem entrada”.' : 'A OP já tem produção: conclua ou ajuste os apontamentos na Produção.'); return; }
     var ef = { id: o.id, excluir: true };
     pcpRascGravar([ef], o._nova ? 'OP apagada do rascunho.' : pcpNumOp(o) + ' sai da programação quando você confirmar.').then(function(ok) { if (ok) gerFechar(); });
   }
@@ -18532,13 +18535,13 @@
     h += '<section class="drivers-admin" aria-label="Ordens concluídas"><div class="section-head"><h2 class="section-title">Concluídas</h2><span class="count-chip">' + concl.length + '</span></div>' +
       (mostrar.length ? mostrar.map(function(o) {
         var id = escapeHtml(o.id), ed = (o.editadoAposConcluir || []).slice(-1)[0];
-        if (opUi.confirmarDesfazer === o.id) return '<div class="driver-confirm">Desfazer a conclusão da OP nº ' + escapeHtml(String(o.numero)) + '? A entrada no estoque feita na conclusão e a baixa da matéria-prima são desfeitas e a ordem volta a ficar aberta (os lançamentos já confirmados continuam no estoque).' +
+        if (opUi.confirmarDesfazer === o.id) return '<div class="driver-confirm">Desfazer a conclusão da OP nº ' + escapeHtml(String(o.numero)) + '? ' + (o.semEntrada ? 'Ela foi encerrada sem entrada: volta a ficar aberta, na programação.' : 'A entrada no estoque feita na conclusão e a baixa da matéria-prima são desfeitas e a ordem volta a ficar aberta (os lançamentos já confirmados continuam no estoque).') +
           '<button class="btn-text danger" data-mp="op-desfazer-ok" data-id="' + id + '">Desfazer</button><button class="btn-text" data-mp="op-desfazer-nao">Cancelar</button></div>';
         return '<div class="driver-row"><span class="driver-name">OP nº ' + escapeHtml(String(o.numero)) + (o.linha ? ' · ' + escapeHtml(phLinhaNome(o.linha)) : '') + '<span class="driver-sub">' + escapeHtml(resumoItensOp(o.produzido || o.itens)) + '</span>' +
-          '<span class="driver-sub">produzida em ' + escapeHtml(formatDateBR(dataProducaoOp(o))) + ' · concluída no app em ' + escapeHtml(formatDateTimeBR(o.concluidoEm)) + ' · entrou no estoque' + ((o.consumo || []).length ? ' · ' + o.consumo.length + ' insumos baixados' : '') +
+          '<span class="driver-sub">' + (o.semEntrada ? 'encerrada ' + escapeHtml(opSemEntradaTexto(o)) : 'produzida em ' + escapeHtml(formatDateBR(dataProducaoOp(o))) + ' · concluída no app em ' + escapeHtml(formatDateTimeBR(o.concluidoEm)) + ' · entrou no estoque' + ((o.consumo || []).length ? ' · ' + o.consumo.length + ' insumos baixados' : '')) +
           (o.dataLimite ? ' · ' + (opNoPrazo(o) ? 'no prazo' : '<b class="alerta">fora do prazo</b>') + ' (limite ' + escapeHtml(pcpDataCurta(o.dataLimite)) + ')' : '') +
           (ed ? ' · corrigida por ' + escapeHtml(ed.por || '—') + ' em ' + escapeHtml(formatDateTimeBR(ed.em)) : '') + '</span></span>' +
-          (podeConcl ? '<button class="btn-text" data-mp="op-concl-editar" data-id="' + id + '">Editar</button>' : '') +
+          (podeConcl && !o.semEntrada ? '<button class="btn-text" data-mp="op-concl-editar" data-id="' + id + '">Editar</button>' : '') +
           (ehMestre() && !session.soInclui ? '<button class="btn-text danger" data-mp="op-desfazer" data-id="' + id + '">Desfazer</button>' : '') + '</div>';
       }).join('') : '<p class="empty-state">Nenhuma ordem concluída com esses filtros.</p>') +
       (concl.length > 30 ? '<button type="button" class="btn-text" data-pcpa="h-todas">' + (pcpUi.hTodas ? 'Mostrar só as 30 últimas' : 'Mostrar todas (' + concl.length + ')') + '</button>' : '') + '</section>';
@@ -19180,6 +19183,7 @@
     return b;
   }
   function abrirOpEditarConcluida(o) {
+    if (o && o.semEntrada) { showToast('Esta OP foi encerrada sem entrada: para mudar, a senha mestre desfaz e ela volta a ficar aberta.'); return; }
     if (!pcpPodeEditarConcluida()) return;
     var prodIds = {}, rows = '';
     var qt = {};
@@ -19561,6 +19565,38 @@
     if (!d && o.data) { d = String(o.data).slice(0, 10); fonte = 'op'; }
     if (!d || d > hoje) { d = hoje; fonte = 'hoje'; }
     return { data: d, fonte: fonte };
+  }
+  // Encerrar sem entrada (07/12/2026, pedido para a Laura): quem conclui a OP (senha mestre e "Configura o PCP") tira da
+  // programação a OP que já tem produção apontada sem dar entrada no estoque nem baixar matéria-prima (ex.: estoque
+  // acertado por inventário). A OP vai para as concluídas marcada "encerrada sem entrada" (semEntrada), com o motivo;
+  // os apontamentos dela ficam como estão. A senha mestre desfaz (volta a ficar aberta).
+  function opSemEntradaTexto(o) {
+    var e = o.semEntrada || {};
+    return 'sem entrada no estoque' + (e.nome ? ' · ' + e.nome : '') + (e.em ? ' em ' + formatDateTimeBR(e.em) : '') + (e.motivo ? ' · motivo: ' + e.motivo : '');
+  }
+  function abrirOpEncerrar(o) {
+    if (!pcpPodeAdmOp()) { showToast('Encerrar a OP é do PCP (senha mestre e quem tem “Configura o PCP”).'); return; }
+    var and = opAndamento()[o.id], ex = opExec(o);
+    var feito = and ? and.itens.filter(function(it) { return it.feito > 0; }).map(function(it) { return qtdUnidade(Math.round(it.feito), it.unidade) + (it.nome ? ' ' + it.nome : ''); }).join(', ') : '';
+    var lancs = and ? and.lancs : [], pend = lancs.filter(function(m) { return m.pendente; }).length;
+    gerAbrir({
+      titulo: 'Encerrar sem entrada · OP nº ' + o.numero, botao: 'Encerrar sem entrada',
+      html: '<p class="hint">A OP sai da programação e vai para as <b>concluídas</b>, marcada <b>encerrada sem entrada</b>. <b>Não entra produto no estoque</b> e <b>não baixa matéria-prima</b>: use quando o estoque já foi acertado de outro jeito (por exemplo, pelo inventário).</p>' +
+        '<dl class="pcp-dl"><dt>Programado</dt><dd>' + escapeHtml(resumoItensOp(o.itens || [])) + '</dd><dt>Apontado</dt><dd>' + escapeHtml(feito || 'nada') + '</dd></dl>' +
+        (lancs.length ? '<p class="field-hint">' + (lancs.length === 1 ? 'O apontamento dela fica' : 'Os ' + lancs.length + ' apontamentos dela ficam') + ' como está' + (lancs.length === 1 ? '' : 'ão') + (pend ? ' (' + pend + ' aguardando a confirmação do PCP)' : '') + '.</p>' : '') +
+        (ex.estado === 'rodando' || ex.estado === 'pausada' ? '<p class="field-hint warn">A OP está ' + (ex.estado === 'rodando' ? 'em execução' : 'pausada') + ': ela sai da linha.</p>' : '') +
+        '<label>Motivo <span class="req">*</span><input type="text" id="op-enc-motivo" maxlength="200" autocomplete="off" placeholder="Ex.: estoque acertado pelo inventário" /></label>',
+      salvar: function() {
+        var motivo = gerVal('op-enc-motivo').replace(/\s+/g, ' ');
+        if (motivo.length < 3) return gerErro('Escreva o motivo.');
+        var atual = mp.ordens.find(function(x) { return x.id === o.id; });
+        if (!atual || atual.status !== 'aberta') return gerErro('Esta OP já foi concluída ou excluída.');
+        var agora = new Date().toISOString(), eu = { nome: quemSessao(), ref: minhaRef() };
+        return mpGravar([{ op: 'update', col: MP_COL.ordens, id: o.id, data: { status: 'concluida', concluidoEm: agora, concluidoPor: eu, dataProducao: todayIso(), produzido: [], consumo: [], lancadoHora: [],
+          linha: atual.linha || opLinha(atual).id || '', semEntrada: { nome: eu.nome, ref: eu.ref, em: agora, motivo: motivo } } }])
+          .then(function() { showToast('OP nº ' + o.numero + ' encerrada sem entrada no estoque.'); });
+      }
+    });
   }
   function dataProducaoOp(o) { return (o && (o.dataProducao || isoLocal(o.concluidoEm))) || ''; }
   function abrirOpConcluir(o) {
