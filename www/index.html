@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="levissima-versao" content="2281c6d134f6" />
+<meta name="levissima-versao" content="f04d2a041e4f" />
 <meta name="color-scheme" content="light dark" />
 <title>LEVÍSSIMA</title>
 <meta name="description" content="Cargas e entregas, manutenção, checklist de empilhadeiras, uniformes e EPI e estoque de garrafões da Levíssima" />
@@ -279,6 +279,12 @@
   body.com-modulo .fab, body.com-modulo #nivel-aviso { display: none !important; }
   body.com-modulo #app { padding-bottom: 0; } /* o módulo ocupa a tela: a página não rola por baixo dele (12/11/2026) */
   .telas-pausadas .tp-chip.tp-mod { border-left: 4px solid var(--verde); }
+  .inv-mom { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  .inv-mom label { margin: 0; }
+  .inv-tab select { max-width: 230px; }
+  .inv-tab tr.inv-sem td { background: rgba(220, 38, 38, 0.06); }
+  .inv-kg { display: block; margin-top: 4px; font-size: 0.85em; }
+  .inv-kg input { width: 7em; }
   #tab-producao.pr-leitura [data-mp="op-nova"], #tab-producao.pr-leitura [data-mp="op-editar"], #tab-producao.pr-leitura [data-mp="op-concluir"], #tab-producao.pr-leitura [data-mp="op-excluir"], #tab-producao.pr-leitura [data-mp="ir-materia"], #tab-producao.pr-leitura [data-mp="op-desfazer"] { display: none; }
   .pr-ltm select { display: block; width: 100%; min-width: 120px; margin: 2px 0 !important; }
   .aceite-chip { margin: 6px 0 2px; padding: 4px 9px; border-radius: 8px; font-size: 0.8125rem; font-weight: 600; border: 1px solid var(--line); border-left-width: 4px; }
@@ -3725,6 +3731,7 @@
       <label class="check"><input type="checkbox" id="f-equipe-antecip" /> Vê a aba <b>Antecipações de compras</b> <span class="opt">(insumos faturados antes da entrega; quem é de Compras ou aprova compras já vê)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-prodext" /> Vê a aba <b>Produções externas</b> <span class="opt">(estoque, insumos, cobranças e laudos das fontes de fora)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-mp-forn" /> Matéria-prima: <b>edita Fornecedores</b> <span class="opt">(inclui e altera, mesmo com a aba Matéria-prima “só visualiza” ou “só inclui”)</span></label>
+      <label class="check"><input type="checkbox" id="f-equipe-carrega-inv" /> Carrega o <b>inventário geral</b> <span class="opt">(PDF ou Excel do inventário: substitui o saldo dos produtos acabados e dos insumos)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-mp-laudos" /> Matéria-prima: <b>edita Laudos</b> <span class="opt">(inclui, corrige e exclui, mesmo com a aba Matéria-prima “só visualiza” ou “só inclui”)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-atende-ti" /> <b>Atende os chamados de TI</b> <span class="opt">(vê a fila da aba TI, assume e resolve)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-atende-predial" /> <b>Atende a manutenção predial</b> <span class="opt">(vê a fila da aba Manutenção predial; quem gerencia o módulo Manutenção também atende)</span></label>
@@ -14258,7 +14265,8 @@
       '<div class="est-card c-saldo"><span class="est-card-k">2 · Saldo em estoque</span>' +
         '<span class="est-card-v">' + (comSaldo.length ? fmtPal(palAtual) + ' pal' : '—') + '</span>' +
         '<span class="est-card-s">' + (ultCont ? 'última contagem em ' + escapeHtml(formatDateTimeBR(ultCont.em)) : 'faça a primeira contagem') + '</span>' +
-        '<button type="button" class="btn btn-secondary btn-sm" data-est="contagem">Contagem (acertar o saldo)</button></div>' +
+        '<button type="button" class="btn btn-secondary btn-sm" data-est="contagem">Contagem (acertar o saldo)</button>' +
+        (invPodeCarregar() ? '<button type="button" class="btn btn-secondary btn-sm" data-est="inventario">Carregar inventário (PDF ou Excel)</button>' : '') + '</div>' +
       '<div class="est-card c-futuro' + (alertas.length ? ' alerta' : '') + '"><span class="est-card-k">3 · Saldo futuro</span>' +
         '<span class="est-card-v">' + (comSaldo.length ? fmtPal(palFuturo) + ' pal' : '—') + '</span>' +
         '<span class="est-card-s">' + (nCargas ? 'depois de ' + nCargas + (nCargas === 1 ? ' carga programada' : ' cargas programadas') + (temCron ? ' e do cronograma de saída' : '') : temCron ? 'depois do cronograma de saída' : 'nenhuma carga programada') +
@@ -14315,6 +14323,7 @@
     if (b.dataset.est === 'entrada') abrirProducaoHora();
     else if (b.dataset.est === 'entrada-paletes') openEstoqueForm('entrada');
     else if (b.dataset.est === 'contagem') openEstoqueForm('contagem');
+    else if (b.dataset.est === 'inventario') abrirInventarioGeral();
     else if (b.dataset.est === 'dias') { var s = document.getElementById('estoque-dias-sec'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   });
   function renderEstoque() {
@@ -28322,6 +28331,7 @@
     document.getElementById('f-equipe-prodext').checked = !!(m && m.veProdExternas);
     document.getElementById('f-equipe-mp-forn').checked = !!(m && m.mpEditaForn);
     document.getElementById('f-equipe-mp-laudos').checked = !!(m && m.mpEditaLaudos);
+    document.getElementById('f-equipe-carrega-inv').checked = !!(m && m.carregaInventario);
     document.getElementById('f-equipe-atende-ti').checked = !!(m && m.atendeTi);
     document.getElementById('f-equipe-atende-predial').checked = !!(m && m.atendePredial);
     document.getElementById('f-equipe-lanc-prod').checked = !!(m && m.veLancProducao);
@@ -28457,7 +28467,7 @@
         qualAprovacao: document.getElementById('f-equipe-qual-aprovacao').checked, qualAprova: document.getElementById('f-equipe-qual-aprova').checked,
         coordenador: coordS, setores: setoresS, compras: comprasS, aprovaCompra: aprovC, cargo: cargo, area: area,
         superiorId: superiorId, aniversario: anivD ? anivM + '-' + anivD : '', homenagens: homen, veOrganograma: document.getElementById('f-equipe-org').checked,
-        veBrindes: document.getElementById('f-equipe-brindes').checked, veMarketing: document.getElementById('f-equipe-mkt').checked, veVendas: document.getElementById('f-equipe-vendas').checked, veAntecipacoes: document.getElementById('f-equipe-antecip').checked, veProdExternas: document.getElementById('f-equipe-prodext').checked, mpEditaForn: document.getElementById('f-equipe-mp-forn').checked, mpEditaLaudos: document.getElementById('f-equipe-mp-laudos').checked, atendeTi: document.getElementById('f-equipe-atende-ti').checked, atendePredial: document.getElementById('f-equipe-atende-predial').checked, veLancProducao: document.getElementById('f-equipe-lanc-prod').checked, confirmaProducao: document.getElementById('f-equipe-conf-prod').checked, configuraPcp: document.getElementById('f-equipe-cfg-pcp').checked, editaOpConcluida: document.getElementById('f-equipe-op-concl').checked,
+        veBrindes: document.getElementById('f-equipe-brindes').checked, veMarketing: document.getElementById('f-equipe-mkt').checked, veVendas: document.getElementById('f-equipe-vendas').checked, veAntecipacoes: document.getElementById('f-equipe-antecip').checked, veProdExternas: document.getElementById('f-equipe-prodext').checked, mpEditaForn: document.getElementById('f-equipe-mp-forn').checked, mpEditaLaudos: document.getElementById('f-equipe-mp-laudos').checked, carregaInventario: document.getElementById('f-equipe-carrega-inv').checked, atendeTi: document.getElementById('f-equipe-atende-ti').checked, atendePredial: document.getElementById('f-equipe-atende-predial').checked, veLancProducao: document.getElementById('f-equipe-lanc-prod').checked, confirmaProducao: document.getElementById('f-equipe-conf-prod').checked, configuraPcp: document.getElementById('f-equipe-cfg-pcp').checked, editaOpConcluida: document.getElementById('f-equipe-op-concl').checked,
         aprovaCliente: document.getElementById('f-equipe-aprova-cli').checked, gestorDocumentos: document.getElementById('f-equipe-gestor-docs').checked, labValida: document.getElementById('f-equipe-lab-valida').checked, labGerencia: document.getElementById('f-equipe-lab-gerencia').checked, labRT: document.getElementById('f-equipe-lab-rt').checked, linhaProducao: document.getElementById('f-equipe-linha-prod').value, turnoProducao: document.getElementById('f-equipe-turno-prod').value, alertaEstoque: document.getElementById('f-equipe-alerta-est').checked };
       if (editingMembroId && membroAtual && nome !== (membroAtual.nomeCompleto || membroAtual.nome)) patch.nome = nome;
       return (editingMembroId
@@ -29437,7 +29447,7 @@
   function permData(iso) { var d = new Date(iso); if (!iso || isNaN(d.getTime())) return ''; var z = function(n) { return (n < 10 ? '0' : '') + n; }; return formatDateBR(d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate())); }
   var permUi = { grupo: '', busca: '', area: '', soApp: false, histAberto: false, hist: null, histCarregando: false, histFim: false, montado: false };
   var PERM_GRUPOS = [['abas', 'Abas do escritório'], ['abasM', 'Abas da senha mestre'], ['perfil', 'Abas pelo perfil'], ['mods', 'Módulos da fábrica'], ['assina', 'Assinaturas'],
-    ['compras', 'Compras'], ['mp', 'Matéria-prima por área'], ['producao', 'Produção e PCP'], ['lab', 'Laboratório e documentos'], ['outros', 'Chamados e avisos'], ['esp', 'Permissões especiais']];
+    ['estoque', 'Estoque e inventário'], ['compras', 'Compras'], ['mp', 'Matéria-prima por área'], ['producao', 'Produção e PCP'], ['lab', 'Laboratório e documentos'], ['outros', 'Chamados e avisos'], ['esp', 'Permissões especiais']];
   var PERM_CURTO = { paletes: 'Paletes', producao: 'Produção e PCP', materia: 'Matéria-prima', trocas: 'Trocas' };
   var PERM_ABA_DESC = { cargas: 'Lançar, alterar e acompanhar as cargas', paletes: 'Paletes e chapatex dos clientes', estoque: 'Estoque da fábrica e a produção hora a hora',
     producao: 'Ordens de produção, PCP e indicadores', materia: 'Matéria-prima e insumos', agenda: 'Agenda de recebimentos', salas: 'Reserva de salas', qualidade: 'Inspeções, laboratório e documentos',
@@ -29469,6 +29479,7 @@
     ['coordenador', 'compras', 'Autoriza pedidos', 'Autoriza pedidos de compra antes da cotação', 'Dos setores marcados no perfil (em branco: os da área)', false, permCargoEtapa('coord')],
     ['compras', 'compras', 'Cotações', 'Assistente de compras (faz as cotações)', 'Lança as cotações e marca como comprado', false, permCargoEtapa('cotacao')],
     ['aprovaCompra', 'compras', 'Aprova compras', 'Aprova compras na etapa final', 'Aprovação da diretoria', true, permCargoEtapa('aprovacao')],
+    ['carregaInventario', 'estoque', 'Carrega inventário', 'Carrega o inventário geral', 'Carrega o PDF ou o Excel do inventário: substitui o saldo dos produtos acabados e dos insumos'],
     ['mpEditaForn', 'mp', 'Edita fornecedores', 'Matéria-prima: edita Fornecedores', 'Inclui e altera fornecedores mesmo com a aba Matéria-prima “só visualiza” ou “só inclui”'],
     ['mpEditaLaudos', 'mp', 'Edita laudos', 'Matéria-prima: edita Laudos', 'Inclui, corrige e exclui laudos mesmo com a aba Matéria-prima “só visualiza” ou “só inclui”'],
     ['veLancProducao', 'producao', 'Lançamentos', 'Vê e corrige os lançamentos da produção', 'Produção › Lançamentos'],
@@ -29544,7 +29555,7 @@
     var cols = permColunas(), sem = [], sens = [];
     cols.forEach(function(c) {
       var quem = pess.filter(function(p) { return permValor(p.m, p.x, p.l, c).v; });
-      if (!quem.length && c.tipo === 'marca' && c.grupo !== 'perfil' && c.grupo !== 'mp' && c.campo !== 'qualAprovacao') sem.push(c.nome);
+      if (!quem.length && c.tipo === 'marca' && c.grupo !== 'perfil' && c.grupo !== 'mp' && c.grupo !== 'estoque' && c.campo !== 'qualAprovacao') sem.push(c.nome);
       if (c.sens && quem.length) sens.push({ c: c, nomes: quem.map(function(p) { return primeiroNome(permNome(p.m)) + (permValor(p.m, p.x, p.l, c).fonte ? ' (pelo cargo)' : ''); }) });
     });
     var parados = pess.filter(function(p) { return p.x && permParado(p.uso, p.x.em); }).map(function(p) { return permNome(p.m) + (p.uso ? ' (usou ' + permData(p.uso) + ')' : ' (nunca usou)'); });
@@ -36244,6 +36255,328 @@
       }
     });
   }
+  // ===== INVENTÁRIO GERAL (07/12/2026): carregar o PDF ou o Excel do inventário =====
+  // Pedido do Nicolas: quem tem a marca "Carrega o inventário geral" (o Jean) e a senha mestre carregam pelo app o
+  // inventário de produtos acabados e de insumos, como foi feito à mão em 07/12. O app lê as linhas (seq · empresa e
+  // material · quantidades por local · total), acha o produto ou o insumo de cada uma pelo mapa guardado em
+  // inventario-config/mapa (o que for escolhido na prévia fica para as próximas vezes), mostra a prévia e grava as
+  // contagens com o momento escolhido (dia e hora; atalho "antes de iniciar a produção"): o que foi produzido ou
+  // carregado depois desse momento entra por cima. Produtos: paletes × padrão do produto, com os locais. Insumos: o
+  // total da planilha (caixas × volume) com o detalhe de cada linha; rolos de filme viram kg pelo peso do rolo.
+  var INV_CFG = 'inventario-config';
+  var INV_LOC_PROD = [['expedicao', 'Expedição'], ['fonte-priscilla', 'Galpão Fonte Priscilla'], ['skimoni-1', 'Galpão Skimoni 1'], ['skimoni-2', 'Galpão Skimoni 2'], ['skmdc', 'SKMDC']];
+  var INV_LOC_INS = ['Mezanino', 'Expedição', 'Fonte Priscila', 'Skimoni 1', 'Skimoni 2', 'Fonte Clementina', 'Fonte Kátia', 'Galão'];
+  var INV_MESES = { jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6, jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12 };
+  var invUi = null;
+  function invPodeCarregar() {
+    if (!session || !ehEscritorio() || session.soVer) return false;
+    if (session.role === 'admin') return true;
+    var m = meuMembro();
+    return !!(m && m.carregaInventario);
+  }
+  function invNorm(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')').trim(); }
+  function invNum(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    var t = String(v == null ? '' : v).trim();
+    if (t === '' || t === '-' || t === '—') return 0;
+    if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) return Number(t.replace(/\./g, ''));
+    if (/^-?\d{1,3}(\.\d{3})+,\d+$/.test(t)) return Number(t.replace(/\./g, '').replace(',', '.'));
+    if (/^-?\d+(,\d+)?$/.test(t)) return Number(t.replace(',', '.'));
+    if (/^-?\d+\.\d+$/.test(t)) return Number(t);
+    return null;
+  }
+  function invCarregarPdfjs() {
+    if (!invCarregarPdfjs.p) {
+      var base = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/';
+      var imp;
+      try { imp = new Function('u', 'return import(u);'); } catch (e) { return Promise.reject(new Error('Este aparelho não lê PDF aqui: use o Excel ou outro navegador.')); }
+      invCarregarPdfjs.p = imp(base + 'pdf.min.mjs').then(function(lib) { lib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.mjs'; return lib; })
+        .catch(function(e) { console.error('pdf.js', e); invCarregarPdfjs.p = null; throw new Error('Não foi possível carregar o leitor de PDF (confira a internet).'); });
+    }
+    return invCarregarPdfjs.p;
+  }
+  // PDF: as palavras de cada linha da página, da esquerda para a direita
+  function invTokensPdf(buf) {
+    return invCarregarPdfjs().then(function(lib) { return lib.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise; }).then(function(pdf) {
+      var pags = [];
+      for (var i = 1; i <= pdf.numPages; i++) pags.push(i);
+      return pags.reduce(function(pr, n) {
+        return pr.then(function(acc) {
+          return pdf.getPage(n).then(function(pg) { return pg.getTextContent(); }).then(function(tc) {
+            var its = tc.items.filter(function(it) { return it.str && it.str.trim(); }).map(function(it) { return { s: it.str.trim(), x: it.transform[4], y: it.transform[5] }; });
+            its.sort(function(a, b) { return b.y - a.y || a.x - b.x; });
+            var ls = [];
+            its.forEach(function(it) { var l = ls[ls.length - 1]; if (l && Math.abs(l.y - it.y) <= 2.5) l.its.push(it); else ls.push({ y: it.y, its: [it] }); });
+            ls.forEach(function(l) {
+              var t = [];
+              l.its.sort(function(a, b) { return a.x - b.x; }).forEach(function(it) {
+                if (/^[\d.,\s-]+$/.test(it.s)) it.s.split(/\s+/).forEach(function(x) { if (x) t.push(x); });
+                else it.s.split(/\s{2,}/).forEach(function(x) { if (x.trim()) t.push(x.trim()); });
+              });
+              acc.push(t);
+            });
+            return acc;
+          });
+        });
+      }, Promise.resolve([]));
+    });
+  }
+  function invTipoDoTexto(txt) { var n = invNorm(txt); return /produtos acabados/.test(n) ? 'prod' : /insumos/.test(n) ? 'ins' : ''; }
+  function invDataDoTexto(txt) {
+    var m = invNorm(txt).match(/\b(\d{1,2})\/(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\b/);
+    if (!m) return '';
+    var hoje = todayIso(), a = Number(hoje.slice(0, 4)), d = a + '-' + pad2(INV_MESES[m[2]]) + '-' + pad2(Number(m[1]));
+    return d > hoje ? (a - 1) + d.slice(4) : d;
+  }
+  // as linhas do inventário: { seq, texto, nums } (texto = empresa e material; nums = as colunas numéricas, na ordem)
+  function invRegistrosPdf(rows) {
+    var txt = rows.map(function(t) { return t.join(' '); }).join('\n'), tipo = invTipoDoTexto(txt), N = tipo === 'prod' ? 6 : tipo === 'ins' ? 11 : 0, regs = [];
+    if (!N) return { erro: 'Não reconheci o inventário (o título tem que dizer “produtos acabados” ou “insumos”).' };
+    rows.forEach(function(t) {
+      if (!/^\d{1,3}$/.test(t[0] || '') || t.length < N + 2) return;
+      var nums = t.slice(t.length - N).map(invNum);
+      if (nums.some(function(x) { return x === null; })) return;
+      var texto = t.slice(1, t.length - N).join(' ');
+      if (!texto) return;
+      regs.push({ seq: Number(t[0]), texto: texto, nums: nums });
+    });
+    return { tipo: tipo, data: invDataDoTexto(txt), regs: regs };
+  }
+  function invRegistrosPlanilha(rows) {
+    var txt = rows.map(function(r) { return r.join(' '); }).join('\n'), tipo = invTipoDoTexto(txt);
+    var h = -1;
+    rows.forEach(function(r, i) { if (h < 0 && r.some(function(c) { return invNorm(c) === 'material'; })) h = i; });
+    if (h < 0) return { erro: 'Não achei o cabeçalho (SEQ, EMPRESA, MATERIAL) na planilha.' };
+    var cab = rows[h].map(invNorm), ant = h > 0 ? rows[h - 1].map(invNorm) : [];
+    var cSeq = cab.indexOf('seq'), cEmp = cab.indexOf('empresa'), cMat = cab.indexOf('material');
+    var cols = [];
+    for (var c = cMat + 1; c < Math.max(cab.length, ant.length); c++) if (cab[c] || ant[c]) cols.push(c);
+    if (!tipo) tipo = cols.length === 6 ? 'prod' : cols.length === 11 ? 'ins' : '';
+    var N = tipo === 'prod' ? 6 : tipo === 'ins' ? 11 : 0;
+    if (!N) return { erro: 'Não reconheci o inventário (o título tem que dizer “produtos acabados” ou “insumos”).' };
+    if (cols.length !== N) return { erro: 'A planilha de ' + (tipo === 'prod' ? 'produtos acabados' : 'insumos') + ' tem ' + cols.length + ' colunas de quantidade; o app espera ' + N + ' (' + (tipo === 'prod' ? 'EXPD, FT.PR, SKM1, SKM2, SKMDC e TTL PLT' : 'MESAN., EXPEDIÇÃO, FT.PRICILA, SKM1, SKM2, FT. CLEMENTINA, F.T KATIA, GALAO, QTD INT, VOLUME CX e TTL') + ').' };
+    var regs = [];
+    rows.slice(h + 1).forEach(function(r) {
+      var sq = invNum(cSeq >= 0 ? r[cSeq] : r[0]);
+      if (!sq || sq !== Math.floor(sq)) return;
+      var texto = [cEmp >= 0 ? r[cEmp] : '', r[cMat]].map(function(x) { return String(x == null ? '' : x).trim(); }).filter(Boolean).join(' ');
+      if (!texto) return;
+      var nums = cols.map(function(cc) { var v = invNum(r[cc]); return v === null ? 0 : v; });
+      regs.push({ seq: sq, texto: texto, nums: nums });
+    });
+    return { tipo: tipo, data: invDataDoTexto(txt), regs: regs };
+  }
+  function invLerArquivo(f) {
+    return new Promise(function(res, rej) { var fr = new FileReader(); fr.onload = function() { res(fr.result); }; fr.onerror = function() { rej(new Error('Não foi possível ler o arquivo.')); }; fr.readAsArrayBuffer(f); })
+      .then(function(buf) {
+        if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') return invTokensPdf(buf).then(function(rows) { return [invRegistrosPdf(rows)]; });
+        return carregarXLSX().then(function(X) {
+          var wb = X.read(new Uint8Array(buf), { type: 'array' }), out = [];
+          wb.SheetNames.forEach(function(nm) {
+            var rows = X.utils.sheet_to_json(wb.Sheets[nm], { header: 1, raw: true, defval: '' });
+            var r = invRegistrosPlanilha(rows);
+            if (!r.erro && r.regs.length) out.push(r);
+          });
+          return out.length ? out : [invRegistrosPlanilha(wb.SheetNames.length ? X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' }) : [])];
+        });
+      })
+      .then(function(lista) { return lista.map(function(r) { r.arquivo = f.name; return r; }); });
+  }
+  // momento da contagem: "antes de iniciar a produção" = 1 minuto antes do primeiro turno do dia (turnos do RH); sem turno, 23h59
+  function invAntesProducao(data) {
+    var cfg = mp.config.find(function(x) { return x.id === 'turnos'; }), dow = new Date(data + 'T12:00:00').getDay(), ent = [];
+    ((cfg && cfg.turnos) || []).forEach(function(t) { (t.faixas || []).forEach(function(f) { if ((f.dias || []).map(Number).indexOf(dow) >= 0 && /^\d{2}:\d{2}$/.test(f.entrada || '')) ent.push(f.entrada); }); });
+    if (!ent.length) return { hora: '23:59', txt: 'sem turno neste dia: 23h59' };
+    ent.sort();
+    var m = Number(ent[0].slice(0, 2)) * 60 + Number(ent[0].slice(3)) - 1;
+    if (m < 0) m = 0;
+    return { hora: pad2(Math.floor(m / 60)) + ':' + pad2(m % 60), txt: 'o primeiro turno do dia entra às ' + ent[0] };
+  }
+  function invEmIso() { var d = new Date(invUi.data + 'T' + invUi.hora + ':00'); return isNaN(d.getTime()) ? '' : d.toISOString(); }
+  function invInsumoDe(id) { return mp.insumos.find(function(i) { return i.id === id; }); }
+  function invEhRolo(r) { var ins = invInsumoDe(r.alvo); return !!(ins && ins.unidade === 'kg' && /\brolos?\b/i.test(r.texto)); }
+  // aplica o mapa às linhas lidas
+  function invMapear() {
+    var mapa = invUi.mapa;
+    invUi.prod.forEach(function(r) { r.chave = invNorm(r.texto); if (r.alvo === undefined) r.alvo = mapa.produtos[r.chave] !== undefined ? mapa.produtos[r.chave] : null; });
+    invUi.ins.forEach(function(r) {
+      r.chave = invNorm(r.texto);
+      var l = r.nums.slice(0, 8);
+      r.garrafao = (l[5] + l[6] + l[7]) > 0 && (l[0] + l[1] + l[2] + l[3] + l[4]) === 0;
+      r.chaveMapa = r.garrafao && mapa.insumos[r.chave + '|g'] !== undefined ? r.chave + '|g' : r.chave;
+      if (r.alvo === undefined) r.alvo = mapa.insumos[r.chaveMapa] !== undefined ? mapa.insumos[r.chaveMapa] : null;
+      if (r.kg === undefined) r.kg = mapa.kgRolo[r.chave] || null;
+    });
+  }
+  // o que vai ser gravado
+  function invCalcular() {
+    var prod = {}, ins = {}, avisos = [], fora = [];
+    invUi.prod.forEach(function(r) {
+      var pal = r.nums.slice(0, 5), tot = r.nums[5], soma = pal.reduce(function(a, b) { return a + b; }, 0);
+      if (Math.abs(soma - tot) > 0.05) avisos.push('Produtos, linha ' + r.seq + ' (' + r.texto + '): a soma dos locais (' + fmtPal(soma) + ') não bate com o total (' + fmtPal(tot) + '). Vale a soma dos locais.');
+      if (pal[4] > 0) avisos.push('Produtos, linha ' + r.seq + ': há paletes no SKMDC, que não está nos locais do estoque.');
+      if (r.alvo === '') { fora.push(r.texto + (soma ? ' (' + fmtPal(soma) + ' pal)' : '')); return; }
+      var p = r.alvo ? findProduto(r.alvo) : null;
+      if (!p) { r.q = null; return; }
+      var upp = Number(p.unidadesPorPalete) || 0;
+      if (!upp && soma) avisos.push('Produtos, linha ' + r.seq + ': o produto ' + p.nome + ' não tem o padrão de palete; não dá para converter.');
+      var x = prod[p.id] = prod[p.id] || { p: p, locais: {}, total: 0, linhas: [], pal: 0 };
+      r.q = 0;
+      INV_LOC_PROD.forEach(function(l, i) { var q = Math.round(pal[i] * upp); if (pal[i] > 0) { x.locais[l[0]] = (x.locais[l[0]] || 0) + q; } r.q += q; });
+      x.total += r.q; x.pal += soma; x.linhas.push(r.seq);
+    });
+    invUi.ins.forEach(function(r) {
+      var n = r.nums, qi = n[8], vol = n[9], tot = n[10], somaL = n.slice(0, 8).reduce(function(a, b) { return a + b; }, 0);
+      if (vol && Math.abs(qi * vol - tot) > 1) avisos.push('Insumos, linha ' + r.seq + ' (' + r.texto + '): caixas × volume (' + fmtInt(qi * vol) + ') não bate com o total (' + fmtInt(tot) + '). Vale o total.');
+      if (Math.abs(somaL - qi) > 0.05) avisos.push('Insumos, linha ' + r.seq + ' (' + r.texto + '): a soma dos locais (' + fmtInt(somaL) + ') não bate com a quantidade (' + fmtInt(qi) + ').');
+      if (r.alvo === '') { fora.push(r.texto + (invUi.mapa.motivos[r.chaveMapa] ? ': ' + invUi.mapa.motivos[r.chaveMapa] : '') + (tot ? ' (' + fmtInt(tot) + ')' : '')); r.q = null; return; }
+      var i = r.alvo ? invInsumoDe(r.alvo) : null;
+      if (!i) { r.q = null; return; }
+      var q = tot, desc = r.texto;
+      if (invEhRolo(r)) {
+        if (!(r.kg > 0)) { r.q = null; avisos.push('Insumos, linha ' + r.seq + ' (' + r.texto + '): informe o peso de cada rolo (kg) para entrar.'); return; }
+        q = Math.round(tot * r.kg * 1000) / 1000; desc = r.texto + ' (' + fmtInt(tot) + ' rolos × ' + String(r.kg).replace('.', ',') + ' kg)';
+      }
+      r.q = q;
+      var x = ins[i.id] = ins[i.id] || { i: i, total: 0, detalhe: [], linhas: [] };
+      x.total = Math.round((x.total + q) * 1000) / 1000; x.detalhe.push({ descricao: desc, quantidade: q }); x.linhas.push(r.seq);
+    });
+    return { prod: prod, ins: ins, avisos: avisos, fora: fora };
+  }
+  function invSelProduto(r, k) {
+    return '<select class="inv-sel" data-k="' + k + '" aria-label="Produto da linha ' + r.seq + '"><option value="">' + (r.alvo === null ? 'Escolha o produto…' : '— não entra —') + '</option>' + (r.alvo === null ? '<option value="-">— não entra —</option>' : '') +
+      produtosOrdenados().map(function(p) { return '<option value="' + escapeHtml(p.id) + '"' + (p.id === r.alvo ? ' selected' : '') + '>' + escapeHtml(p.nome) + '</option>'; }).join('') + '</select>';
+  }
+  function invSelInsumo(r, k) {
+    var lista = mp.insumos.slice().sort(function(a, b) { return String(a.nome).localeCompare(String(b.nome), 'pt-BR'); });
+    return '<select class="inv-sel" data-k="' + k + '" aria-label="Insumo da linha ' + r.seq + '"><option value="">' + (r.alvo === null ? 'Escolha o insumo…' : '— não entra —') + '</option>' + (r.alvo === null ? '<option value="-">— não entra —</option>' : '') +
+      lista.map(function(i) { return '<option value="' + escapeHtml(i.id) + '"' + (i.id === r.alvo ? ' selected' : '') + '>' + escapeHtml(i.nome + ' (' + (i.unidade || 'un') + ')') + '</option>'; }).join('') + '</select>';
+  }
+  function invRender() {
+    var box = document.getElementById('inv-prev');
+    if (!box || !invUi) return;
+    if (!invUi.prod.length && !invUi.ins.length) { box.innerHTML = invUi.erros.length ? '<p class="field-hint warn">' + invUi.erros.map(escapeHtml).join('<br>') + '</p>' : ''; return; }
+    var c = invCalcular(), em = invEmIso(), ap = invAntesProducao(invUi.data);
+    var nP = Object.keys(c.prod).length, nI = Object.keys(c.ins).length, semP = invUi.prod.filter(function(r) { return r.alvo === null; }).length, semI = invUi.ins.filter(function(r) { return r.alvo === null; }).length;
+    var depoisP = em ? estoqueMovs.filter(function(m) { return m.tipo === 'entrada' && String(m.efetivoEm || m.em || '') > em; }).length : 0;
+    var depoisC = em ? cargas.filter(function(x) { return x.status === 'concluida' && String(x.carregadoEm || x.concluidoEm || '') > em; }).length : 0;
+    var abertas = cargas.filter(function(x) { return x.status === 'aberta' && x.data && x.data <= invUi.data; }).length;
+    var h = (invUi.erros.length ? '<p class="field-hint warn">' + invUi.erros.map(escapeHtml).join('<br>') + '</p>' : '') +
+      '<h3 class="q-plano-t">Momento da contagem</h3><div class="inv-mom"><label>Dia<input type="date" id="inv-data" value="' + escapeHtml(invUi.data) + '" max="' + todayIso() + '" /></label>' +
+      '<label>Hora<input type="time" id="inv-hora" value="' + escapeHtml(invUi.hora) + '" /></label>' +
+      '<button type="button" class="btn btn-secondary btn-sm" data-ger="inv-antes">Antes de iniciar a produção</button></div>' +
+      '<p class="field-hint">“Antes de iniciar a produção”: ' + escapeHtml(ap.txt) + '. O que foi produzido ou carregado depois desse momento entra por cima da contagem' +
+      (depoisP || depoisC ? ' (já há ' + [depoisP ? depoisP + (depoisP === 1 ? ' lançamento de produção' : ' lançamentos de produção') : '', depoisC ? depoisC + (depoisC === 1 ? ' carga concluída' : ' cargas concluídas') : ''].filter(Boolean).join(' e ') + ' depois dele)' : '') + '.</p>' +
+      (abertas ? '<p class="field-hint warn">' + abertas + (abertas === 1 ? ' carga de até ' : ' cargas de até ') + escapeHtml(formatDateBR(invUi.data)) + ' ainda ' + (abertas === 1 ? 'está aberta' : 'estão abertas') + ' no app: se já saíram antes da contagem, ao concluir preencha “Carregado em” com a data certa (senão o app desconta de novo).</p>' : '') +
+      '<p class="hint"><b>' + (invUi.prod.length ? nP + (nP === 1 ? ' produto acabado' : ' produtos acabados') : 'sem produtos acabados') + '</b> e <b>' + (invUi.ins.length ? nI + (nI === 1 ? ' insumo' : ' insumos') : 'sem insumos') + '</b> vão ter a contagem trocada' + (semP + semI ? ' · <b class="alerta">' + (semP + semI) + (semP + semI === 1 ? ' linha sem' : ' linhas sem') + ' produto ou insumo escolhido</b> (escolha ou marque “não entra”)' : '') + '.</p>';
+    if (invUi.prod.length) {
+      h += '<h3 class="q-plano-t">Produtos acabados <small>(' + escapeHtml(invUi.arqProd) + ')</small></h3><div class="pcp-tab-wrap"><table class="resumo-table inv-tab"><thead><tr><th scope="col">Linha</th><th scope="col">Na planilha</th><th scope="col">Produto no app</th>' +
+        INV_LOC_PROD.map(function(l) { return '<th scope="col">' + escapeHtml(l[1].replace('Galpão ', '')) + '</th>'; }).join('') + '<th scope="col">Paletes</th><th scope="col">Quantidade</th></tr></thead><tbody>' +
+        invUi.prod.map(function(r, i) {
+          var p = r.alvo ? findProduto(r.alvo) : null;
+          return '<tr' + (r.alvo === null ? ' class="inv-sem"' : '') + '><td>' + r.seq + '</td><td>' + escapeHtml(r.texto) + '</td><td>' + invSelProduto(r, 'p' + i) + '</td>' + r.nums.slice(0, 5).map(function(v) { return '<td>' + (v ? escapeHtml(fmtPal(v)) : '') + '</td>'; }).join('') +
+            '<td>' + escapeHtml(fmtPal(r.nums[5])) + '</td><td>' + (r.q != null && p ? escapeHtml(qtdUnidade(r.q, unidadeDe(p))) : '—') + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }
+    if (invUi.ins.length) {
+      h += '<h3 class="q-plano-t">Insumos <small>(' + escapeHtml(invUi.arqIns) + ')</small></h3><div class="pcp-tab-wrap"><table class="resumo-table inv-tab"><thead><tr><th scope="col">Linha</th><th scope="col">Na planilha</th><th scope="col">Insumo no app</th><th scope="col">Caixas</th><th scope="col">Volume</th><th scope="col">Total</th><th scope="col">Vai entrar</th></tr></thead><tbody>' +
+        invUi.ins.map(function(r, i) {
+          var ins = r.alvo ? invInsumoDe(r.alvo) : null, rolo = ins && invEhRolo(r);
+          return '<tr' + (r.alvo === null ? ' class="inv-sem"' : '') + '><td>' + r.seq + '</td><td>' + escapeHtml(r.texto) + (r.garrafao ? '<span class="est-sub">no garrafão (' + escapeHtml(INV_LOC_INS.slice(5).filter(function(x, j) { return r.nums[5 + j] > 0; }).join(', ')) + ')</span>' : '') + '</td><td>' + invSelInsumo(r, 'i' + i) +
+            (rolo ? '<label class="inv-kg">kg por rolo<input type="number" min="0" step="0.001" inputmode="decimal" class="inv-kg-in" data-i="' + i + '" value="' + (r.kg > 0 ? escapeHtml(String(r.kg)) : '') + '" /></label>' : '') + '</td>' +
+            '<td>' + escapeHtml(fmtInt(r.nums[8])) + '</td><td>' + (r.nums[9] ? escapeHtml(fmtInt(r.nums[9])) : '') + '</td><td>' + escapeHtml(fmtInt(r.nums[10])) + '</td><td>' + (r.alvo === '' ? 'não entra' : r.q != null && ins ? escapeHtml(fmtMp(r.q, ins.unidade)) : '—') + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }
+    if (c.fora.length) h += '<p class="field-hint"><b>Não entram:</b> ' + c.fora.map(escapeHtml).join(' · ') + '</p>';
+    if (c.avisos.length) h += '<p class="field-hint warn">' + c.avisos.map(escapeHtml).join('<br>') + '</p>';
+    box.innerHTML = h;
+  }
+  function abrirInventarioGeral() {
+    if (!invPodeCarregar()) { showToast('Carrega o inventário geral a senha mestre e quem tem a marca “Carrega o inventário geral”.'); return; }
+    invUi = { prod: [], ins: [], erros: [], arqProd: '', arqIns: '', data: todayIso(), hora: '', mapa: { produtos: {}, insumos: {}, motivos: {}, kgRolo: {} }, mapaMudou: false };
+    invUi.hora = invAntesProducao(invUi.data).hora;
+    var carregaMapa = mode === 'db' && db ? db.collection(INV_CFG).doc('mapa').get().then(function(sn) {
+      var d = sn && sn.exists ? sn.data() : null;
+      if (d) ['produtos', 'insumos', 'motivos', 'kgRolo'].forEach(function(k) { invUi.mapa[k] = Object.assign({}, d[k] || {}); });
+    }).catch(function(e) { console.warn('mapa do inventário', e); }) : Promise.resolve();
+    gerAbrir({
+      titulo: 'Carregar inventário', botao: 'Carregar inventário',
+      html: '<p class="hint">Anexe o <b>PDF ou o Excel</b> do inventário de <b>produtos acabados</b> e/ou de <b>insumos</b> (pode escolher os dois arquivos juntos). O app lê, mostra o que vai entrar e você confere antes de carregar. A contagem troca o saldo de cada produto e insumo da planilha.</p>' +
+        '<label>Arquivos<input type="file" id="inv-arq" accept=".pdf,.xlsx,.xls,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" multiple /></label>' +
+        '<div id="inv-prev"></div>',
+      change: function(t) {
+        if (t.id === 'inv-arq') {
+          var fs = Array.prototype.slice.call(t.files || []);
+          if (!fs.length) return;
+          var box = document.getElementById('inv-prev');
+          if (box) box.innerHTML = '<p class="field-hint">Lendo ' + (fs.length === 1 ? 'o arquivo' : 'os arquivos') + '…</p>';
+          carregaMapa.then(function() { return Promise.all(fs.map(function(f) { return invLerArquivo(f).catch(function(e) { return [{ erro: f.name + ': ' + (e && e.message || 'não foi possível ler') }]; }); })); }).then(function(res) {
+            if (!invUi) return;
+            invUi.prod = []; invUi.ins = []; invUi.erros = []; invUi.arqProd = ''; invUi.arqIns = '';
+            var dataArq = '';
+            [].concat.apply([], res).forEach(function(r) {
+              if (r.erro) { invUi.erros.push((r.arquivo ? r.arquivo + ': ' : '') + r.erro); return; }
+              if (!r.regs.length) { invUi.erros.push(r.arquivo + ': nenhuma linha do inventário encontrada.'); return; }
+              if (r.tipo === 'prod') { invUi.prod = invUi.prod.concat(r.regs); invUi.arqProd = r.arquivo; } else { invUi.ins = invUi.ins.concat(r.regs); invUi.arqIns = r.arquivo; }
+              if (r.data && !dataArq) dataArq = r.data;
+            });
+            if (dataArq) { invUi.data = dataArq; invUi.hora = invAntesProducao(dataArq).hora; }
+            invMapear();
+            invRender();
+          });
+        } else if (t.id === 'inv-data') { invUi.data = t.value || todayIso(); invRender(); }
+        else if (t.id === 'inv-hora') { invUi.hora = t.value || '00:00'; invRender(); }
+        else if (t.classList.contains('inv-sel')) {
+          var k = t.dataset.k, lista = k[0] === 'p' ? invUi.prod : invUi.ins, r = lista[Number(k.slice(1))];
+          if (!r) return;
+          r.alvo = t.value === '-' ? '' : t.value === '' ? (r.alvo === null ? null : '') : t.value;
+          var mk = k[0] === 'p' ? 'produtos' : 'insumos', ch = k[0] === 'p' ? r.chave : r.chaveMapa;
+          if (r.alvo !== null) { invUi.mapa[mk][ch] = r.alvo; invUi.mapaMudou = true; }
+          invRender();
+        } else if (t.classList.contains('inv-kg-in')) {
+          var ri = invUi.ins[Number(t.dataset.i)], v = numCampo(t.value);
+          if (!ri) return;
+          ri.kg = v && v > 0 ? v : null;
+          if (ri.kg) { invUi.mapa.kgRolo[ri.chave] = ri.kg; invUi.mapaMudou = true; }
+          invRender();
+        }
+      },
+      acao: function(a) { if (a === 'inv-antes') { invUi.hora = invAntesProducao(invUi.data).hora; invRender(); } },
+      salvar: invSalvar
+    });
+  }
+  function invSalvar() {
+    if (!invUi || (!invUi.prod.length && !invUi.ins.length)) return gerErro('Anexe o PDF ou o Excel do inventário.');
+    var em = invEmIso();
+    if (!em || !/^\d{4}-\d{2}-\d{2}$/.test(invUi.data) || !/^\d{2}:\d{2}$/.test(invUi.hora)) return gerErro('Informe o dia e a hora da contagem.');
+    if (em > new Date().toISOString()) return gerErro('O momento da contagem não pode ser depois de agora.');
+    var sem = invUi.prod.concat(invUi.ins).filter(function(r) { return r.alvo === null; });
+    if (sem.length) return gerErro('Escolha o produto ou o insumo (ou “não entra”) das linhas ' + sem.map(function(r) { return r.seq; }).join(', ') + '.');
+    var c = invCalcular(), semKg = invUi.ins.filter(function(r) { return r.alvo && r.q == null && invEhRolo(r); });
+    if (semKg.length) return gerErro('Informe o peso de cada rolo (kg) nas linhas ' + semKg.map(function(r) { return r.seq; }).join(', ') + ', ou marque “não entra”.');
+    var tag = 'inv' + invUi.data.replace(/-/g, '') + invUi.hora.replace(':', ''), agora = new Date().toISOString(), por = quemSessao(), porRef = minhaRef();
+    var quando = formatDateBR(invUi.data) + ' às ' + invUi.hora, ops = [];
+    Object.keys(c.prod).forEach(function(pid) {
+      var x = c.prod[pid], locs = [];
+      INV_LOC_PROD.forEach(function(l) { if (x.locais[l[0]] !== undefined) { var lc = locaisEstoque().find(function(y) { return y.id === l[0]; }); locs.push({ id: l[0], nome: lc ? lc.nome : l[1], quantidade: x.locais[l[0]] }); } });
+      ops.push({ op: 'set', col: 'estoque', id: tag + '-' + pid, data: { tipo: 'contagem', produtoId: pid, produtoNome: x.p.nome, unidade: unidadeDe(x.p), quantidade: x.total, locais: locs, data: invUi.data, em: em, criadoEm: agora,
+        obs: 'Inventário geral de ' + quando + ' (' + invUi.arqProd + ', linha' + (x.linhas.length > 1 ? 's ' : ' ') + x.linhas.join(', ') + ') · ' + fmtPal(x.pal) + ' paletes × ' + fmtInt(Number(x.p.unidadesPorPalete) || 0), inventario: tag, por: por, porRef: porRef } });
+    });
+    Object.keys(c.ins).forEach(function(iid) {
+      var x = c.ins[iid];
+      ops.push({ op: 'set', col: 'mp-movs', id: tag + '-' + iid, data: { tipo: 'contagem', insumoId: iid, insumoNome: x.i.nome, unidade: x.i.unidade || 'un', area: x.i.area || 'producao', quantidade: x.total, detalhe: x.detalhe, data: invUi.data, em: em, criadoEm: agora,
+        obs: 'contagem do inventário geral de ' + quando + ' (' + invUi.arqIns + ')', inventario: tag, por: por, porRef: porRef } });
+    });
+    if (!ops.length) return gerErro('Nada para carregar: todas as linhas estão como “não entra”.');
+    var repetido = ops.some(function(o) { return o.col === 'estoque' ? estoqueMovs.some(function(m) { return m.id === o.id; }) : mp.movs.some(function(m) { return m.id === o.id; }); });
+    if (repetido) return gerErro('Já há um inventário carregado em ' + quando + '. Para corrigir, escolha outra hora (a contagem mais nova vale).');
+    var nP = Object.keys(c.prod).length, nI = Object.keys(c.ins).length, mapa = invUi.mapaMudou ? JSON.parse(JSON.stringify(invUi.mapa)) : null;
+    return mpGravar(ops).then(function() {
+      showToast('Inventário de ' + quando + ' carregado: ' + [nP ? nP + (nP === 1 ? ' produto' : ' produtos') : '', nI ? nI + (nI === 1 ? ' insumo' : ' insumos') : ''].filter(Boolean).join(' e ') + '.');
+      invUi = null;
+      if (mapa) mpGravar([{ op: 'set', col: INV_CFG, id: 'mapa', data: Object.assign(mapa, { atualizadoEm: agora, atualizadoPor: por }) }]).catch(function(e) { console.warn('mapa do inventário', e); });
+    });
+  }
   function carregarXLSX() {
     if (window.XLSX) return Promise.resolve(window.XLSX);
     if (!carregarXLSX.p) {
@@ -36835,6 +37168,7 @@
     // nível da aba aberta (só visualiza / só inclui): o app recusa antes de chegar ao banco
     var avisoNivelEm = 0;
     function barrarNivel(col, id, op) {
+      if (invPodeCarregar() && op === 'set' && ((col === 'estoque' || col === 'mp-movs') && /^inv\d/.test(String(id || '')) && !jaExiste(col, id) || col === 'inventario-config')) return null; // inventário geral (07/12/2026)
       if (col === 'mp-config' && id === 'linhas-producao' && op !== 'delete' && pcpPodeConfigurar()) return null; // "Configura o PCP" (12/11/2026) vale mesmo com a aba só para ver
       if (col === 'mp-config' && id === 'turnos' && op !== 'delete' && rhPodeEditar()) return null; // cadastro dos turnos: quem edita o RH (23/11/2026)
       var nv = nivelDaAba(ui.tab);
