@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="levissima-versao" content="f04d2a041e4f" />
+<meta name="levissima-versao" content="11ac5a0f3707" />
 <meta name="color-scheme" content="light dark" />
 <title>LEVÍSSIMA</title>
 <meta name="description" content="Cargas e entregas, manutenção, checklist de empilhadeiras, uniformes e EPI e estoque de garrafões da Levíssima" />
@@ -279,6 +279,9 @@
   body.com-modulo .fab, body.com-modulo #nivel-aviso { display: none !important; }
   body.com-modulo #app { padding-bottom: 0; } /* o módulo ocupa a tela: a página não rola por baixo dele (12/11/2026) */
   .telas-pausadas .tp-chip.tp-mod { border-left: 4px solid var(--verde); }
+  .f-equipe-cm-box { margin: 6px 0 4px; }
+  .f-equipe-cm-lista { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+  .f-equipe-cm-lista .check { margin: 2px 0; }
   .inv-mom { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
   .inv-mom label { margin: 0; }
   .inv-tab select { max-width: 230px; }
@@ -3731,6 +3734,7 @@
       <label class="check"><input type="checkbox" id="f-equipe-antecip" /> Vê a aba <b>Antecipações de compras</b> <span class="opt">(insumos faturados antes da entrega; quem é de Compras ou aprova compras já vê)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-prodext" /> Vê a aba <b>Produções externas</b> <span class="opt">(estoque, insumos, cobranças e laudos das fontes de fora)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-mp-forn" /> Matéria-prima: <b>edita Fornecedores</b> <span class="opt">(inclui e altera, mesmo com a aba Matéria-prima “só visualiza” ou “só inclui”)</span></label>
+      <div class="f-equipe-cm-box"><span class="f-equipe-cm-t">Nas <b>cargas</b>, só estas marcas <span class="opt">(nada marcado: todas)</span></span><div id="f-equipe-cmarcas" class="f-equipe-cm-lista"></div></div>
       <label class="check"><input type="checkbox" id="f-equipe-carrega-inv" /> Carrega o <b>inventário geral</b> <span class="opt">(PDF ou Excel do inventário: substitui o saldo dos produtos acabados e dos insumos)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-mp-laudos" /> Matéria-prima: <b>edita Laudos</b> <span class="opt">(inclui, corrige e exclui, mesmo com a aba Matéria-prima “só visualiza” ou “só inclui”)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-atende-ti" /> <b>Atende os chamados de TI</b> <span class="opt">(vê a fila da aba TI, assume e resolve)</span></label>
@@ -4964,6 +4968,25 @@
     var t = normNome(texto);
     var m = MARCAS_V3.find(function(x) { return t.indexOf(normNome(x.marca)) !== -1; });
     return m ? m.slug : 'levissima';
+  }
+  // Cargas por marca (10/12/2026, pedido para o Lucas da recepção): no perfil, "Nas cargas, só estas marcas"
+  // (cargasMarcas: slugs de marcaDoTexto). Quem tem marcas escolhidas vê e lança nas cargas só os produtos delas; um
+  // produto de outra marca que já está na carga continua aparecendo (para tirar). Sem marca escolhida: todas.
+  function cargasMarcasOpcoes() { return [{ marca: 'Levíssima', slug: 'levissima' }].concat(MARCAS_V3.map(function(x) { return { marca: x.marca, slug: x.slug }; })); }
+  function marcasCargasTexto(l) { return (l || []).map(function(sl) { var o = cargasMarcasOpcoes().find(function(x) { return x.slug === sl; }); return o ? o.marca : sl; }).join(', '); }
+  function minhasMarcasCargas() {
+    if (!session || session.role !== 'equipe') return null;
+    var m = meuMembro(), l = m && Array.isArray(m.cargasMarcas) ? m.cargasMarcas.filter(Boolean) : [];
+    return l.length ? l : null;
+  }
+  function produtoLiberadoCargas(p) { var l = minhasMarcasCargas(); return !l || !p || l.indexOf(marcaDoTexto(p.nome)) >= 0; }
+  function cargaMarcasErro(clientesOut, editId) {
+    var l = minhasMarcasCargas();
+    if (!l) return null;
+    var c0 = editId ? cargas.find(function(c) { return c.id === editId; }) : null, orig = {}, fora = [];
+    ((c0 && c0.clientes) || []).forEach(function(cl) { (cl.itens || []).forEach(function(it) { orig[it.produtoId] = true; }); });
+    clientesOut.forEach(function(cl) { (cl.itens || []).forEach(function(it) { var p = findProduto(it.produtoId); if (p && !produtoLiberadoCargas(p) && !orig[it.produtoId] && fora.indexOf(p.nome) < 0) fora.push(p.nome); }); });
+    return fora.length ? 'Seu acesso lança nas cargas só ' + marcasCargasTexto(l) + ': tire ' + fora.join(', ') + '.' : null;
   }
   var produtosSeedChecked = false;
   function subscribeProdutos() {
@@ -9604,7 +9627,11 @@
     var state = [];
     var extras = [];
 
-    function lista() { return produtosOrdenados().concat(extras.filter(function(x) { return !findProduto(x.id); })); }
+    // só as marcas liberadas para a pessoa (cargasMarcas); o que já tem quantidade continua aparecendo
+    function lista() {
+      var temQtd = function(pid) { return state.some(function(cl) { return (Number((cl.qtd || {})[pid]) || 0) > 0; }); };
+      return produtosOrdenados().filter(function(p) { return produtoLiberadoCargas(p) || temQtd(p.id); }).concat(extras.filter(function(x) { return !findProduto(x.id); }));
+    }
     function prod(pid) { return findProduto(pid) || extras.find(function(x) { return x.id === pid; }); }
     var allowOrigem = !!opts.allowOrigem; // de onde sai (12/11/2026): Americana é o padrão; Pedra Bela e Atibaia, escolhendo
     function garantir(cl) { ['qtd', 'bat', 'batOn', 'grp', 'grpOn', 'trc', 'trcOn', 'trcMot', 'org', 'orgOn'].forEach(function(k) { if (!cl[k]) cl[k] = {}; }); }
@@ -10589,6 +10616,7 @@
         if (!clientesOut[i].itens.length) { err = 'Informe ao menos um produto com quantidade em "' + clientesOut[i].cliente + '".'; break; }
       }
       if (!err) err = faltaMotivoTroca(clientesOut) || null;
+      if (!err) err = cargaMarcasErro(clientesOut, editingCargaId);
     }
     if (err) { errEl.textContent = err; errEl.classList.remove('hidden'); return; }
     errEl.classList.add('hidden');
@@ -10779,6 +10807,7 @@
       cl.destino = c.destino || (cl.cliente ? ultimoDestinoDe(cl.cliente) : '') || '';
       (c.itens || []).forEach(function(it) {
         var p = findProduto(it.produtoId); if (!p) return;
+        if (!produtoLiberadoCargas(p)) { it.foraDoAcesso = true; r.duvidas = (r.duvidas || []).concat([p.nome + ' não entrou (seu acesso lança só ' + marcasCargasTexto(minhasMarcasCargas()) + ')']); return; }
         var q = it.emPaletes && Number(p.unidadesPorPalete) ? it.quantidade * Number(p.unidadesPorPalete) : it.quantidade;
         cl.qtd[p.id] = String((Number(cl.qtd[p.id]) || 0) + q);
       });
@@ -10798,7 +10827,7 @@
     btn.disabled = true; vozStatus('Montando a carga…');
     var fim = function(r, origem) {
       btn.disabled = false;
-      var n = vozAplicar(r), itens = (r.clientes || []).reduce(function(a, c) { return a + (c.itens || []).length; }, 0);
+      var n = vozAplicar(r), itens = (r.clientes || []).reduce(function(a, c) { return a + (c.itens || []).filter(function(it) { return !it.foraDoAcesso; }).length; }, 0);
       if (!n) { vozStatus('Não consegui montar a carga com esse texto. Fale o cliente, a quantidade e o produto (ex.: “Mercado X, 300 fardos de 510 natural”).', true); return; }
       vozStatus('Pronto: ' + n + (n === 1 ? ' cliente' : ' clientes') + ' e ' + itens + (itens === 1 ? ' produto' : ' produtos') + ' no formulário' + (origem === 'local' ? ' (leitura simples)' : '') + '. Confira antes de salvar.' + ((r.duvidas || []).length ? ' Atenção: ' + r.duvidas.join('; ') + '.' : ''), (r.duvidas || []).length > 0);
       document.getElementById('cg-voz-texto').value = '';
@@ -10806,7 +10835,7 @@
     };
     var local = function() { fim(vozLerLocal(texto), 'local'); };
     if (mode !== 'db' || !sbCliente || !sbCliente.functions) { local(); return; }
-    var corpo = { texto: texto, hoje: todayIso(), produtos: produtosOrdenados().filter(function(p) { return p.ativo !== false; }).map(function(p) { return { id: p.id, nome: p.nome, unidade: unidadeDe(p) }; }),
+    var corpo = { texto: texto, hoje: todayIso(), produtos: produtosOrdenados().filter(function(p) { return p.ativo !== false && produtoLiberadoCargas(p); }).map(function(p) { return { id: p.id, nome: p.nome, unidade: unidadeDe(p) }; }),
       clientes: vozNomesClientes().slice(0, 500), motoristas: motoristas.map(function(m) { return m.nome; }) };
     var acabou = false, t = setTimeout(function() { if (!acabou) { acabou = true; local(); } }, 15000);
     sbCliente.functions.invoke('ler-carga', { body: corpo }).then(function(res) {
@@ -28332,6 +28361,9 @@
     document.getElementById('f-equipe-mp-forn').checked = !!(m && m.mpEditaForn);
     document.getElementById('f-equipe-mp-laudos').checked = !!(m && m.mpEditaLaudos);
     document.getElementById('f-equipe-carrega-inv').checked = !!(m && m.carregaInventario);
+    var cmSel = m && Array.isArray(m.cargasMarcas) ? m.cargasMarcas : [];
+    document.getElementById('f-equipe-cmarcas').innerHTML = cargasMarcasOpcoes().map(function(o) {
+      return '<label class="check"><input type="checkbox" class="f-equipe-cm" value="' + escapeHtml(o.slug) + '"' + (cmSel.indexOf(o.slug) >= 0 ? ' checked' : '') + ' /> ' + escapeHtml(o.marca) + '</label>'; }).join('');
     document.getElementById('f-equipe-atende-ti').checked = !!(m && m.atendeTi);
     document.getElementById('f-equipe-atende-predial').checked = !!(m && m.atendePredial);
     document.getElementById('f-equipe-lanc-prod').checked = !!(m && m.veLancProducao);
@@ -28467,7 +28499,7 @@
         qualAprovacao: document.getElementById('f-equipe-qual-aprovacao').checked, qualAprova: document.getElementById('f-equipe-qual-aprova').checked,
         coordenador: coordS, setores: setoresS, compras: comprasS, aprovaCompra: aprovC, cargo: cargo, area: area,
         superiorId: superiorId, aniversario: anivD ? anivM + '-' + anivD : '', homenagens: homen, veOrganograma: document.getElementById('f-equipe-org').checked,
-        veBrindes: document.getElementById('f-equipe-brindes').checked, veMarketing: document.getElementById('f-equipe-mkt').checked, veVendas: document.getElementById('f-equipe-vendas').checked, veAntecipacoes: document.getElementById('f-equipe-antecip').checked, veProdExternas: document.getElementById('f-equipe-prodext').checked, mpEditaForn: document.getElementById('f-equipe-mp-forn').checked, mpEditaLaudos: document.getElementById('f-equipe-mp-laudos').checked, carregaInventario: document.getElementById('f-equipe-carrega-inv').checked, atendeTi: document.getElementById('f-equipe-atende-ti').checked, atendePredial: document.getElementById('f-equipe-atende-predial').checked, veLancProducao: document.getElementById('f-equipe-lanc-prod').checked, confirmaProducao: document.getElementById('f-equipe-conf-prod').checked, configuraPcp: document.getElementById('f-equipe-cfg-pcp').checked, editaOpConcluida: document.getElementById('f-equipe-op-concl').checked,
+        veBrindes: document.getElementById('f-equipe-brindes').checked, veMarketing: document.getElementById('f-equipe-mkt').checked, veVendas: document.getElementById('f-equipe-vendas').checked, veAntecipacoes: document.getElementById('f-equipe-antecip').checked, veProdExternas: document.getElementById('f-equipe-prodext').checked, mpEditaForn: document.getElementById('f-equipe-mp-forn').checked, mpEditaLaudos: document.getElementById('f-equipe-mp-laudos').checked, carregaInventario: document.getElementById('f-equipe-carrega-inv').checked, cargasMarcas: Array.prototype.map.call(document.querySelectorAll('#f-equipe-cmarcas .f-equipe-cm:checked'), function(x) { return x.value; }), atendeTi: document.getElementById('f-equipe-atende-ti').checked, atendePredial: document.getElementById('f-equipe-atende-predial').checked, veLancProducao: document.getElementById('f-equipe-lanc-prod').checked, confirmaProducao: document.getElementById('f-equipe-conf-prod').checked, configuraPcp: document.getElementById('f-equipe-cfg-pcp').checked, editaOpConcluida: document.getElementById('f-equipe-op-concl').checked,
         aprovaCliente: document.getElementById('f-equipe-aprova-cli').checked, gestorDocumentos: document.getElementById('f-equipe-gestor-docs').checked, labValida: document.getElementById('f-equipe-lab-valida').checked, labGerencia: document.getElementById('f-equipe-lab-gerencia').checked, labRT: document.getElementById('f-equipe-lab-rt').checked, linhaProducao: document.getElementById('f-equipe-linha-prod').value, turnoProducao: document.getElementById('f-equipe-turno-prod').value, alertaEstoque: document.getElementById('f-equipe-alerta-est').checked };
       if (editingMembroId && membroAtual && nome !== (membroAtual.nomeCompleto || membroAtual.nome)) patch.nome = nome;
       return (editingMembroId
@@ -29379,7 +29411,7 @@
     document.getElementById('equipe-acesso-senha-rot').textContent = x ? 'Nova senha de acesso ao app (deixe em branco para manter)' : 'Senha de acesso ao app';
     document.getElementById('f-equipe-acesso-senha').value = '';
     document.getElementById('f-equipe-acesso-senha2').value = '';
-    renderAcessoChecks(x ? modulosEfetivos(x) : ['abas'].concat(ABAS_EQUIPE.map(function(a) { return 'aba:' + a[0]; }), m && m.veCanhotos ? ['canhotos'] : []));
+    renderAcessoChecks(x ? modulosEfetivos(x) : m && Array.isArray(m.acessoSugerido) && m.acessoSugerido.length ? m.acessoSugerido.slice() : ['abas'].concat(ABAS_EQUIPE.map(function(a) { return 'aba:' + a[0]; }), m && m.veCanhotos ? ['canhotos'] : []));
     var rm = document.getElementById('btn-equipe-acesso-remover');
     rm.classList.toggle('hidden', !x);
     rm.textContent = 'Remover o acesso ao app';
@@ -29447,7 +29479,7 @@
   function permData(iso) { var d = new Date(iso); if (!iso || isNaN(d.getTime())) return ''; var z = function(n) { return (n < 10 ? '0' : '') + n; }; return formatDateBR(d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate())); }
   var permUi = { grupo: '', busca: '', area: '', soApp: false, histAberto: false, hist: null, histCarregando: false, histFim: false, montado: false };
   var PERM_GRUPOS = [['abas', 'Abas do escritório'], ['abasM', 'Abas da senha mestre'], ['perfil', 'Abas pelo perfil'], ['mods', 'Módulos da fábrica'], ['assina', 'Assinaturas'],
-    ['estoque', 'Estoque e inventário'], ['compras', 'Compras'], ['mp', 'Matéria-prima por área'], ['producao', 'Produção e PCP'], ['lab', 'Laboratório e documentos'], ['outros', 'Chamados e avisos'], ['esp', 'Permissões especiais']];
+    ['cargas', 'Cargas'], ['estoque', 'Estoque e inventário'], ['compras', 'Compras'], ['mp', 'Matéria-prima por área'], ['producao', 'Produção e PCP'], ['lab', 'Laboratório e documentos'], ['outros', 'Chamados e avisos'], ['esp', 'Permissões especiais']];
   var PERM_CURTO = { paletes: 'Paletes', producao: 'Produção e PCP', materia: 'Matéria-prima', trocas: 'Trocas' };
   var PERM_ABA_DESC = { cargas: 'Lançar, alterar e acompanhar as cargas', paletes: 'Paletes e chapatex dos clientes', estoque: 'Estoque da fábrica e a produção hora a hora',
     producao: 'Ordens de produção, PCP e indicadores', materia: 'Matéria-prima e insumos', agenda: 'Agenda de recebimentos', salas: 'Reserva de salas', qualidade: 'Inspeções, laboratório e documentos',
@@ -29508,6 +29540,7 @@
     MODULOS_FABRICA.forEach(function(m) { c.push({ id: 'mod:' + m.id, mod: m.id, grupo: 'mods', tipo: 'mod', curto: m.curto, nome: 'Módulo ' + m.nome, desc: m.desc }); });
     PERM_MARCAS.filter(function(x) { return x[1] !== 'perfil'; }).forEach(function(x) { c.push(permColMarca(x)); });
     c.push({ id: 'linha', grupo: 'producao', tipo: 'linha', curto: 'Líder da linha', nome: 'Líder de produção da linha', desc: 'Linha e turno em que é líder (muda no perfil)' });
+    c.push({ id: 'cmarcas', grupo: 'cargas', tipo: 'cmarcas', curto: 'Marcas nas cargas', nome: 'Nas cargas, só estas marcas', desc: 'Lança nas cargas só os produtos destas marcas (muda no perfil); sem marca escolhida, todas' });
     PERM_ESP.forEach(function(p) { c.push({ id: 'esp:' + p[0], esp: p[0], grupo: 'esp', tipo: 'esp', curto: p[1], nome: p[2], desc: p[3], sens: !!p[4] }); });
     var ordem = PERM_GRUPOS.map(function(g) { return g[0]; });
     permColsCache = c.map(function(x, i) { x.i = i; return x; }).sort(function(a, b) { return ordem.indexOf(a.grupo) - ordem.indexOf(b.grupo) || a.i - b.i; });
@@ -29530,6 +29563,8 @@
     } else if (c.tipo === 'marca') {
       if (m[c.campo]) r.v = 'S';
       else if (c.deriva) { var f = c.deriva(m, l); if (f) { r.v = 'S'; r.fonte = f; } }
+    } else if (c.tipo === 'cmarcas' && Array.isArray(m.cargasMarcas) && m.cargasMarcas.length) {
+      r.v = 'S'; r.txt = marcasCargasTexto(m.cargasMarcas);
     } else if (c.tipo === 'linha' && m.linhaProducao) {
       r.v = 'S'; r.txt = phLinhaNome(m.linhaProducao) + (phTurnoDe(m.linhaProducao, m.turnoProducao) ? ' · ' + phTurnoDe(m.linhaProducao, m.turnoProducao) : '');
     }
@@ -29698,6 +29733,10 @@
     var p = permPessoas().find(function(y) { return y.m.id === id; }), r = permValor(m, p.x, p.l, c);
     var tit = primeiroNome(permNome(m)) + ' · ' + c.nome;
     var topo = '<p class="hint">' + escapeHtml(c.desc || '') + '</p>';
+    if (c.tipo === 'cmarcas') {
+      return gerAbrir({ titulo: tit, html: topo + '<p>' + (r.v ? 'Nas cargas, lança só <b>' + escapeHtml(r.txt) + '</b>.' : 'Lança todas as marcas nas cargas.') + '</p><p class="field-hint">As marcas mudam no perfil.</p>' +
+        '<button type="button" class="btn btn-secondary btn-sm" data-ger="perfil">Abrir o perfil</button>', acao: function(k) { if (k === 'perfil') permAbrirPerfil(id); } });
+    }
     if (c.tipo === 'linha') {
       return gerAbrir({ titulo: tit, html: topo + '<p>' + (r.v ? 'Líder da linha <b>' + escapeHtml(r.txt) + '</b>.' : 'Não é líder de nenhuma linha.') + '</p><p class="field-hint">A linha e o turno mudam no perfil.</p>' +
         '<button type="button" class="btn btn-secondary btn-sm" data-ger="perfil">Abrir o perfil</button>', acao: function(k) { if (k === 'perfil') permAbrirPerfil(id); } });
