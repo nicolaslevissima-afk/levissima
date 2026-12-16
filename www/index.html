@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="levissima-versao" content="11ac5a0f3707" />
+<meta name="levissima-versao" content="7d0f59a3549b" />
 <meta name="color-scheme" content="light dark" />
 <title>LEVÍSSIMA</title>
 <meta name="description" content="Cargas e entregas, manutenção, checklist de empilhadeiras, uniformes e EPI e estoque de garrafões da Levíssima" />
@@ -279,6 +279,7 @@
   body.com-modulo .fab, body.com-modulo #nivel-aviso { display: none !important; }
   body.com-modulo #app { padding-bottom: 0; } /* o módulo ocupa a tela: a página não rola por baixo dele (12/11/2026) */
   .telas-pausadas .tp-chip.tp-mod { border-left: 4px solid var(--verde); }
+  .motcad-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
   .f-equipe-cm-box { margin: 6px 0 4px; }
   .f-equipe-cm-lista { display: flex; flex-wrap: wrap; gap: 2px 14px; }
   .f-equipe-cm-lista .check { margin: 2px 0; }
@@ -2440,7 +2441,7 @@
       <button type="button" class="btn-text hidden" id="carga-busca-limpar">Limpar</button></div>
     <p class="filter-note hidden" id="carga-busca-nota" role="status"></p>
     <p class="filter-note hidden" id="carga-filter-note"></p>
-    <div class="carga-rel-bar"><button type="button" class="btn btn-secondary btn-sm" id="btn-cargas-relatorio">Relatório de cargas</button></div>
+    <div class="carga-rel-bar"><button type="button" class="btn btn-secondary btn-sm" id="btn-cargas-relatorio">Relatório de cargas</button> <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-cargas-motoristas">Motoristas e transportadoras</button></div>
     <section class="cdia" id="cargas-dia" aria-label="Produtos a carregar no dia"></section>
 
     <div id="patio-strip" class="patio hidden" aria-live="polite"></div>
@@ -3296,7 +3297,8 @@
       <label><span id="driver-senha-text">Senha de acesso <span class="opt">(pode criar depois)</span></span>
         <input type="password" id="f-driver-senha" minlength="6" autocomplete="new-password" />
       </label>
-      <p class="hint">O motorista usa essa senha para entrar e ver somente os pedidos designados a ele. Com o celular, dá para chamá-lo e mandar a ordem de carregamento pelo WhatsApp.</p>
+      <p class="hint" id="driver-senha-hint">O motorista usa essa senha para entrar e ver somente os pedidos designados a ele. Com o celular, dá para chamá-lo e mandar a ordem de carregamento pelo WhatsApp.</p>
+      <p class="hint hidden" id="driver-senha-mestre">A senha do motorista para entrar no app é criada pela senha mestre, em Cadastros.</p>
       <p class="form-error hidden" id="driver-form-error"></p>
       <div class="sheet-actions">
         <button type="button" class="btn btn-secondary" id="btn-driver-cancel">Cancelar</button>
@@ -3735,6 +3737,7 @@
       <label class="check"><input type="checkbox" id="f-equipe-prodext" /> Vê a aba <b>Produções externas</b> <span class="opt">(estoque, insumos, cobranças e laudos das fontes de fora)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-mp-forn" /> Matéria-prima: <b>edita Fornecedores</b> <span class="opt">(inclui e altera, mesmo com a aba Matéria-prima “só visualiza” ou “só inclui”)</span></label>
       <div class="f-equipe-cm-box"><span class="f-equipe-cm-t">Nas <b>cargas</b>, só estas marcas <span class="opt">(nada marcado: todas)</span></span><div id="f-equipe-cmarcas" class="f-equipe-cm-lista"></div></div>
+      <label class="check"><input type="checkbox" id="f-equipe-cad-mot" /> Cadastra <b>motoristas e transportadoras</b> <span class="opt">(na aba Cargas: inclui e edita; excluir e a senha do motorista ficam com a senha mestre)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-carrega-inv" /> Carrega o <b>inventário geral</b> <span class="opt">(PDF ou Excel do inventário: substitui o saldo dos produtos acabados e dos insumos)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-mp-laudos" /> Matéria-prima: <b>edita Laudos</b> <span class="opt">(inclui, corrige e exclui, mesmo com a aba Matéria-prima “só visualiza” ou “só inclui”)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-atende-ti" /> <b>Atende os chamados de TI</b> <span class="opt">(vê a fila da aba TI, assume e resolve)</span></label>
@@ -5507,6 +5510,7 @@
       document.getElementById('storage-note').classList.add('hidden');
       return;
     }
+    toggleHidden('btn-cargas-motoristas', !podeCadMotoristas());
     renderSummary();
     renderPending();
     renderClientList();
@@ -12600,7 +12604,11 @@
     selT.innerHTML = '<option value="">Autônomo (sem transportadora)</option>' + transportadoras.slice().sort(function(a, b) { return String(a.nome).localeCompare(String(b.nome), 'pt-BR'); })
       .map(function(t) { return '<option value="' + escapeHtml(t.id) + '">' + escapeHtml(t.nome + (t.dono ? ' (' + t.dono + ')' : '')) + '</option>'; }).join('');
     selT.value = driver && driver.transportadoraId && transportadoras.some(function(t) { return t.id === driver.transportadoraId; }) ? driver.transportadoraId : '';
-    document.getElementById('driver-transp-label').classList.toggle('hidden', !(session && session.role === 'admin'));
+    document.getElementById('driver-transp-label').classList.toggle('hidden', !(session && session.role === 'admin') && !podeCadMotoristas());
+    var soMestreSenha = !(session && session.role === 'admin');
+    document.getElementById('f-driver-senha').closest('label').classList.toggle('hidden', soMestreSenha);
+    document.getElementById('driver-senha-hint').classList.toggle('hidden', soMestreSenha);
+    document.getElementById('driver-senha-mestre').classList.toggle('hidden', !soMestreSenha);
     setVal('f-driver-veiculo', (driver && driver.veiculoTipo) || '');
     setVal('f-driver-cap', driver && driver.capacidadePaletes ? String(driver.capacidadePaletes) : '');
     document.getElementById('driver-senha-text').innerHTML = kind === 'add' ? 'Senha de acesso <span class="opt">(pode criar depois)</span>' : 'Nova senha <span class="opt">(deixe em branco para manter)</span>';
@@ -12611,6 +12619,7 @@
   function closeDriverForm() {
     document.getElementById('driver-sheet-overlay').classList.add('hidden');
     editingDriverId = null;
+    if (motcadVoltar) { motcadVoltar = false; setTimeout(abrirMotoristasCargas, 0); } // veio da lista da aba Cargas
   }
   document.getElementById('btn-add-driver').addEventListener('click', function() { openDriverForm('add', null); });
   document.getElementById('btn-add-transp').addEventListener('click', function() { abrirTransportadoraForm(null); });
@@ -12633,9 +12642,11 @@
     var nome = document.getElementById('f-driver-nome').value.trim();
     var senha = document.getElementById('f-driver-senha').value;
     var telefone = telMask(document.getElementById('f-driver-tel').value);
+    var motcadNovo = !editingDriverId;
     var vinculo = document.getElementById('f-driver-vinculo').value;
     var extraMot = { veiculoTipo: document.getElementById('f-driver-veiculo').value, capacidadePaletes: Number(document.getElementById('f-driver-cap').value) || 0 };
-    if (session && session.role === 'admin') extraMot.transportadoraId = document.getElementById('f-driver-transp').value;
+    if (session && (session.role === 'admin' || podeCadMotoristas())) extraMot.transportadoraId = document.getElementById('f-driver-transp').value;
+    if (!(session && session.role === 'admin')) senha = ''; // a senha do motorista: só a senha mestre
     var err = document.getElementById('driver-form-error');
     if (extraMot.capacidadePaletes && (extraMot.capacidadePaletes < 1 || extraMot.capacidadePaletes > 40)) { err.textContent = 'Capacidade entre 1 e 40 paletes.'; err.classList.remove('hidden'); return; }
     if (!editingDriverId && !nome) { err.textContent = 'Informe o nome do motorista.'; err.classList.remove('hidden'); return; }
@@ -12654,7 +12665,7 @@
       (senha ? chamarAcesso({ acao: 'definir', ref: 'motorista:' + mid, nome: m0 ? m0.nome : nome, senha: senha }) : Promise.resolve()).then(function() {
         if (editingDriverId) return saveMotorista(mid, Object.assign({ telefone: telefone, vinculo: vinculo }, extraMot));
         return db.collection('motoristas').doc(mid).set(Object.assign({ nome: nome, telefone: telefone, vinculo: vinculo, criadoEm: new Date().toISOString() }, extraMot));
-      }).then(function() { btnSalvar.disabled = false; closeDriverForm(); }).catch(function(e) {
+      }).then(function() { btnSalvar.disabled = false; if (motcadVoltar) showToast(motcadNovo ? 'Motorista cadastrado.' : 'Motorista salvo.'); closeDriverForm(); }).catch(function(e) {
         btnSalvar.disabled = false;
         if (!e || (e.codigo !== 'senha_em_uso' && e.codigo !== 'senha_curta' && e.codigo !== 'senha_fraca')) console.error('driver save error', e);
         err.textContent = e && (e.codigo === 'senha_em_uso' || e.codigo === 'senha_curta' || e.codigo === 'senha_fraca') ? msgSenhaServidor(e.codigo)
@@ -28361,6 +28372,7 @@
     document.getElementById('f-equipe-mp-forn').checked = !!(m && m.mpEditaForn);
     document.getElementById('f-equipe-mp-laudos').checked = !!(m && m.mpEditaLaudos);
     document.getElementById('f-equipe-carrega-inv').checked = !!(m && m.carregaInventario);
+    document.getElementById('f-equipe-cad-mot').checked = !!(m && m.cadastraMotoristas);
     var cmSel = m && Array.isArray(m.cargasMarcas) ? m.cargasMarcas : [];
     document.getElementById('f-equipe-cmarcas').innerHTML = cargasMarcasOpcoes().map(function(o) {
       return '<label class="check"><input type="checkbox" class="f-equipe-cm" value="' + escapeHtml(o.slug) + '"' + (cmSel.indexOf(o.slug) >= 0 ? ' checked' : '') + ' /> ' + escapeHtml(o.marca) + '</label>'; }).join('');
@@ -28499,7 +28511,7 @@
         qualAprovacao: document.getElementById('f-equipe-qual-aprovacao').checked, qualAprova: document.getElementById('f-equipe-qual-aprova').checked,
         coordenador: coordS, setores: setoresS, compras: comprasS, aprovaCompra: aprovC, cargo: cargo, area: area,
         superiorId: superiorId, aniversario: anivD ? anivM + '-' + anivD : '', homenagens: homen, veOrganograma: document.getElementById('f-equipe-org').checked,
-        veBrindes: document.getElementById('f-equipe-brindes').checked, veMarketing: document.getElementById('f-equipe-mkt').checked, veVendas: document.getElementById('f-equipe-vendas').checked, veAntecipacoes: document.getElementById('f-equipe-antecip').checked, veProdExternas: document.getElementById('f-equipe-prodext').checked, mpEditaForn: document.getElementById('f-equipe-mp-forn').checked, mpEditaLaudos: document.getElementById('f-equipe-mp-laudos').checked, carregaInventario: document.getElementById('f-equipe-carrega-inv').checked, cargasMarcas: Array.prototype.map.call(document.querySelectorAll('#f-equipe-cmarcas .f-equipe-cm:checked'), function(x) { return x.value; }), atendeTi: document.getElementById('f-equipe-atende-ti').checked, atendePredial: document.getElementById('f-equipe-atende-predial').checked, veLancProducao: document.getElementById('f-equipe-lanc-prod').checked, confirmaProducao: document.getElementById('f-equipe-conf-prod').checked, configuraPcp: document.getElementById('f-equipe-cfg-pcp').checked, editaOpConcluida: document.getElementById('f-equipe-op-concl').checked,
+        veBrindes: document.getElementById('f-equipe-brindes').checked, veMarketing: document.getElementById('f-equipe-mkt').checked, veVendas: document.getElementById('f-equipe-vendas').checked, veAntecipacoes: document.getElementById('f-equipe-antecip').checked, veProdExternas: document.getElementById('f-equipe-prodext').checked, mpEditaForn: document.getElementById('f-equipe-mp-forn').checked, mpEditaLaudos: document.getElementById('f-equipe-mp-laudos').checked, carregaInventario: document.getElementById('f-equipe-carrega-inv').checked, cadastraMotoristas: document.getElementById('f-equipe-cad-mot').checked, cargasMarcas: Array.prototype.map.call(document.querySelectorAll('#f-equipe-cmarcas .f-equipe-cm:checked'), function(x) { return x.value; }), atendeTi: document.getElementById('f-equipe-atende-ti').checked, atendePredial: document.getElementById('f-equipe-atende-predial').checked, veLancProducao: document.getElementById('f-equipe-lanc-prod').checked, confirmaProducao: document.getElementById('f-equipe-conf-prod').checked, configuraPcp: document.getElementById('f-equipe-cfg-pcp').checked, editaOpConcluida: document.getElementById('f-equipe-op-concl').checked,
         aprovaCliente: document.getElementById('f-equipe-aprova-cli').checked, gestorDocumentos: document.getElementById('f-equipe-gestor-docs').checked, labValida: document.getElementById('f-equipe-lab-valida').checked, labGerencia: document.getElementById('f-equipe-lab-gerencia').checked, labRT: document.getElementById('f-equipe-lab-rt').checked, linhaProducao: document.getElementById('f-equipe-linha-prod').value, turnoProducao: document.getElementById('f-equipe-turno-prod').value, alertaEstoque: document.getElementById('f-equipe-alerta-est').checked };
       if (editingMembroId && membroAtual && nome !== (membroAtual.nomeCompleto || membroAtual.nome)) patch.nome = nome;
       return (editingMembroId
@@ -29511,6 +29523,7 @@
     ['coordenador', 'compras', 'Autoriza pedidos', 'Autoriza pedidos de compra antes da cotação', 'Dos setores marcados no perfil (em branco: os da área)', false, permCargoEtapa('coord')],
     ['compras', 'compras', 'Cotações', 'Assistente de compras (faz as cotações)', 'Lança as cotações e marca como comprado', false, permCargoEtapa('cotacao')],
     ['aprovaCompra', 'compras', 'Aprova compras', 'Aprova compras na etapa final', 'Aprovação da diretoria', true, permCargoEtapa('aprovacao')],
+    ['cadastraMotoristas', 'cargas', 'Cadastra motoristas', 'Cadastra motoristas e transportadoras', 'Na aba Cargas: inclui e edita motoristas e transportadoras (excluir e a senha do motorista ficam com a senha mestre)'],
     ['carregaInventario', 'estoque', 'Carrega inventário', 'Carrega o inventário geral', 'Carrega o PDF ou o Excel do inventário: substitui o saldo dos produtos acabados e dos insumos'],
     ['mpEditaForn', 'mp', 'Edita fornecedores', 'Matéria-prima: edita Fornecedores', 'Inclui e altera fornecedores mesmo com a aba Matéria-prima “só visualiza” ou “só inclui”'],
     ['mpEditaLaudos', 'mp', 'Edita laudos', 'Matéria-prima: edita Laudos', 'Inclui, corrige e exclui laudos mesmo com a aba Matéria-prima “só visualiza” ou “só inclui”'],
@@ -31091,7 +31104,7 @@
   function transportadoraDe(m) { return m && m.transportadoraId ? transportadoras.find(function(t) { return t.id === m.transportadoraId; }) || null : null; }
   function motoristasDaTransportadora(t) { return motoristas.filter(function(m) { return m.transportadoraId === t.id; }).sort(function(a, b) { return a.nome.localeCompare(b.nome, 'pt-BR'); }); }
   function subscribeTransportadoras() {
-    if (!podeVerFretes()) return; // senha mestre e quem tem a aba Fretes (os fretes são pagos à transportadora)
+    if (!podeVerFretes() && !(session && session.role === 'equipe')) return; // senha mestre, quem tem a aba Fretes e quem cadastra motoristas (o banco filtra: 0069)
     db.collection('transportadoras').onSnapshot(function(snap) {
       transportadoras = snap.docs.map(function(d) { return Object.assign({ id: d.id }, d.data()); });
       if (session) { if (session.role === 'admin') renderDriversAdmin(); else renderFretesResumo(); renderMotoristaPage(false); }
@@ -31106,7 +31119,7 @@
     renderDriversAdmin();
     return Promise.resolve();
   }
-  function abrirTransportadoraForm(t) {
+  function abrirTransportadoraForm(t, depois) {
     var dono = t && t.donoMotoristaId ? motoristas.find(function(m) { return m.id === t.donoMotoristaId; }) : null;
     gerAbrir({
       titulo: t ? 'Editar transportadora' : 'Nova transportadora', botao: 'Salvar',
@@ -31131,10 +31144,60 @@
         if (!t && transportadoras.some(function(x) { return x.id === id; })) id += '-' + uid().slice(-4);
         // o dono que dirige fica ligado à própria transportadora
         var liga = donoMot ? saveMotorista(donoMot, { transportadoraId: id }) : Promise.resolve();
-        return gravarTransportadora(id, dados).then(function() { return liga; }).then(function() { showToast('Transportadora salva.'); });
+        return gravarTransportadora(id, dados).then(function() { return liga; }).then(function() { showToast('Transportadora salva.'); if (depois) setTimeout(depois, 0); });
       }
     });
   }
+  // Motoristas e transportadoras na aba Cargas (16/12/2026, pedido para a Angélica e a Jessica): quem tem a marca
+  // "Cadastra motoristas e transportadoras" no perfil inclui e edita. Excluir e a senha do motorista para entrar no app
+  // ficam com a senha mestre (Cadastros). O banco faz o mesmo (0069).
+  function podeCadMotoristas() {
+    if (!session || session.role !== 'equipe' || mode !== 'db') return false;
+    var m = meuMembro();
+    return !!(m && m.cadastraMotoristas);
+  }
+  var motcadVoltar = false;
+  function htmlMotCadLinha(m) {
+    var sub = [], vt = veiculoTexto(m);
+    if (vt) sub.push(vt);
+    if (m.vinculo) sub.push(vinculoCurto(m.vinculo));
+    if (m.telefone) sub.push(telMask(m.telefone));
+    return '<div class="driver-row"><span class="driver-name">' + escapeHtml(m.nome) + (sub.length ? '<span class="driver-sub">' + escapeHtml(sub.join(' · ')) + '</span>' : '') + '</span>' +
+      '<button type="button" class="btn-text" data-ger="mot-editar" data-id="' + escapeHtml(m.id) + '">Editar</button></div>';
+  }
+  function abrirMotoristasCargas() {
+    if (!podeCadMotoristas()) return;
+    var porNome = function(a, b) { return String(a.nome).localeCompare(String(b.nome), 'pt-BR'); };
+    var semT = motoristas.filter(function(m) { return !transportadoraDe(m); }).sort(porNome), html = '';
+    transportadoras.slice().sort(porNome).forEach(function(t) {
+      var ms = motoristasDaTransportadora(t);
+      html += '<div class="transp-grupo"><div class="transp-cab"><span><b>🚚 ' + escapeHtml(t.nome) + '</b><span class="driver-sub">' +
+        escapeHtml([t.dono ? 'dono: ' + t.dono : '', ms.length + (ms.length === 1 ? ' motorista' : ' motoristas')].filter(Boolean).join(' · ')) + '</span></span>' +
+        '<button type="button" class="btn-text" data-ger="tp-editar" data-id="' + escapeHtml(t.id) + '">Editar</button></div>' +
+        (ms.length ? ms.map(htmlMotCadLinha).join('') : '<p class="field-hint">Nenhum motorista ligado: edite o motorista e escolha esta transportadora.</p>') + '</div>';
+    });
+    if (semT.length) html += '<div class="transp-grupo"><div class="transp-cab"><span><b>Autônomos e próprios</b><span class="driver-sub">sem transportadora</span></span></div>' + semT.map(htmlMotCadLinha).join('') + '</div>';
+    gerAbrir({
+      titulo: 'Motoristas e transportadoras',
+      html: '<div class="motcad-acoes"><button type="button" class="btn btn-secondary btn-sm" data-ger="mot-novo">+ Adicionar motorista</button> ' +
+          '<button type="button" class="btn btn-secondary btn-sm" data-ger="tp-novo">+ Adicionar transportadora</button></div>' +
+        '<p class="field-hint">Você inclui e edita. Excluir e a senha do motorista para entrar no app ficam com a senha mestre.</p>' +
+        (html || '<p class="empty-state">Nenhum motorista cadastrado ainda.</p>'),
+      acao: function(k, el) {
+        var id = el && el.dataset.id;
+        if (k === 'mot-novo' || k === 'mot-editar') {
+          var m = k === 'mot-editar' ? motoristas.find(function(x) { return x.id === id; }) : null;
+          if (k === 'mot-editar' && !m) return;
+          gerFechar(); motcadVoltar = true; openDriverForm(m ? 'reset' : 'add', m);
+        } else if (k === 'tp-novo' || k === 'tp-editar') {
+          var t = k === 'tp-editar' ? transportadoras.find(function(x) { return x.id === id; }) : null;
+          if (k === 'tp-editar' && !t) return;
+          gerFechar(); abrirTransportadoraForm(t, abrirMotoristasCargas);
+        }
+      }
+    });
+  }
+  document.getElementById('btn-cargas-motoristas').addEventListener('click', abrirMotoristasCargas);
   // lista de motoristas em Cadastros, agrupada por transportadora
   function htmlMotoristaLinha(m) {
     if (confirmDeleteDriver === m.id) {
@@ -37208,6 +37271,7 @@
     var avisoNivelEm = 0;
     function barrarNivel(col, id, op) {
       if (invPodeCarregar() && op === 'set' && ((col === 'estoque' || col === 'mp-movs') && /^inv\d/.test(String(id || '')) && !jaExiste(col, id) || col === 'inventario-config')) return null; // inventário geral (07/12/2026)
+      if ((col === 'motoristas' || col === 'transportadoras') && op !== 'delete' && podeCadMotoristas()) return null; // "Cadastra motoristas e transportadoras" (16/12/2026)
       if (col === 'mp-config' && id === 'linhas-producao' && op !== 'delete' && pcpPodeConfigurar()) return null; // "Configura o PCP" (12/11/2026) vale mesmo com a aba só para ver
       if (col === 'mp-config' && id === 'turnos' && op !== 'delete' && rhPodeEditar()) return null; // cadastro dos turnos: quem edita o RH (23/11/2026)
       var nv = nivelDaAba(ui.tab);
