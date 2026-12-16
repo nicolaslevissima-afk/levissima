@@ -183,6 +183,8 @@
 
   .sheet-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: flex-end; z-index: 50; }
   .sheet-overlay.hidden { display: none; }
+  .sheet-overlay.sheet-sobre { z-index: 60; } /* motorista novo aberto de dentro da carga */
+  .cg-mot-novo { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: -4px 0 12px; }
   /* tela pausada (minimizada) e a barra "Pausadas" embaixo (04/11/2026) */
   .sheet-overlay.tela-min { display: none !important; }
   .sheet-header .tela-min-btn { margin-left: auto; font-weight: 700; font-size: 1.25rem; line-height: 1; }
@@ -3556,6 +3558,7 @@
         <select id="cg-motorista"></select>
         <span class="field-hint hidden" id="cg-sem-motorista-hint">Nenhum motorista cadastrado ainda: a carga fica com o motorista a definir.</span>
       </label>
+      <p class="cg-mot-novo hidden" id="cg-mot-novo-wrap"><button type="button" class="btn btn-secondary btn-sm" id="btn-cg-mot-novo">+ Novo motorista</button> <span class="field-hint">Não está na lista? Cadastre aqui sem sair da carga.</span></p>
       <div id="cg-motorista-info" class="pedido-resumo hidden"></div>
       <label>Observações <span class="opt">(opcional)</span>
         <textarea id="cg-obs" rows="2"></textarea>
@@ -10553,7 +10556,29 @@
     document.getElementById('cg-retira-box').classList.toggle('hidden', !on);
     document.getElementById('cg-motorista-label').classList.toggle('hidden', !!on || !!rep);
     if (on) { document.getElementById('cg-motorista').value = ''; renderCgMotoristaInfo('', null); }
+    cgMotNovoVis();
   }
+  // "+ Novo motorista" dentro da carga (16/12/2026, pedido para a Angélica): quem pode cadastrar motorista (senha
+  // mestre ou a marca "Cadastra motoristas e transportadoras") cadastra ali mesmo e o motorista novo já fica escolhido.
+  var motNovoNaCarga = false, motNovoNome = '';
+  function cgMotNovoVis() {
+    var pode = !!session && (session.role === 'admin' || podeCadMotoristas());
+    toggleHidden('cg-mot-novo-wrap', !pode || document.getElementById('cg-motorista-label').classList.contains('hidden'));
+  }
+  function cgEscolherMotorista(nome) {
+    var sel = document.getElementById('cg-motorista');
+    if (!Array.prototype.some.call(sel.options, function(o) { return o.value === nome; })) {
+      var m = motoristas.find(function(x) { return x.nome === nome; }), vt = m ? veiculoTexto(m) : '';
+      var o = document.createElement('option'); o.value = nome; o.textContent = nome + (vt ? ' · ' + vt : ''); sel.appendChild(o);
+    }
+    sel.value = nome;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  document.getElementById('btn-cg-mot-novo').addEventListener('click', function() {
+    motNovoNaCarga = true; motNovoNome = '';
+    document.getElementById('driver-sheet-overlay').classList.add('sheet-sobre');
+    openDriverForm('add');
+  });
   document.getElementById('cg-retira').addEventListener('change', function(e) { cgRetiraAplicar(e.target.checked, !!session && session.role === 'representante'); });
   function openCargaForm(prefillCarga) {
     if (telaPausadaReabre('carga-sheet-overlay')) return;
@@ -12620,6 +12645,12 @@
     document.getElementById('driver-sheet-overlay').classList.add('hidden');
     editingDriverId = null;
     if (motcadVoltar) { motcadVoltar = false; setTimeout(abrirMotoristasCargas, 0); } // veio da lista da aba Cargas
+    document.getElementById('driver-sheet-overlay').classList.remove('sheet-sobre');
+    if (motNovoNaCarga) { // veio do formulário da carga: o motorista novo já fica escolhido
+      motNovoNaCarga = false;
+      if (motNovoNome) { cgEscolherMotorista(motNovoNome); showToast('Motorista cadastrado e escolhido na carga.'); }
+      motNovoNome = '';
+    }
   }
   document.getElementById('btn-add-driver').addEventListener('click', function() { openDriverForm('add', null); });
   document.getElementById('btn-add-transp').addEventListener('click', function() { abrirTransportadoraForm(null); });
@@ -12665,7 +12696,7 @@
       (senha ? chamarAcesso({ acao: 'definir', ref: 'motorista:' + mid, nome: m0 ? m0.nome : nome, senha: senha }) : Promise.resolve()).then(function() {
         if (editingDriverId) return saveMotorista(mid, Object.assign({ telefone: telefone, vinculo: vinculo }, extraMot));
         return db.collection('motoristas').doc(mid).set(Object.assign({ nome: nome, telefone: telefone, vinculo: vinculo, criadoEm: new Date().toISOString() }, extraMot));
-      }).then(function() { btnSalvar.disabled = false; if (motcadVoltar) showToast(motcadNovo ? 'Motorista cadastrado.' : 'Motorista salvo.'); closeDriverForm(); }).catch(function(e) {
+      }).then(function() { btnSalvar.disabled = false; if (motcadVoltar) showToast(motcadNovo ? 'Motorista cadastrado.' : 'Motorista salvo.'); if (motNovoNaCarga && motcadNovo) motNovoNome = nome; closeDriverForm(); }).catch(function(e) {
         btnSalvar.disabled = false;
         if (!e || (e.codigo !== 'senha_em_uso' && e.codigo !== 'senha_curta' && e.codigo !== 'senha_fraca')) console.error('driver save error', e);
         err.textContent = e && (e.codigo === 'senha_em_uso' || e.codigo === 'senha_curta' || e.codigo === 'senha_fraca') ? msgSenhaServidor(e.codigo)
@@ -12685,7 +12716,7 @@
         return saveMotorista(editingDriverId, patch);
       }
       return saveMotorista(null, Object.assign({ nome: nome, senhaHash: hash, telefone: telefone, vinculo: vinculo }, extraMot));
-    }).then(function() { closeDriverForm(); }).catch(function(e) {
+    }).then(function() { if (motNovoNaCarga && motcadNovo) motNovoNome = nome; closeDriverForm(); }).catch(function(e) {
       if (!e || e.codigo !== 'senha_em_uso') console.error('driver save error', e);
       err.textContent = e && e.codigo === 'senha_em_uso' ? 'Essa senha já é usada por outra pessoa. Escolha outra.' : 'Não foi possível salvar agora. Tente novamente.';
       err.classList.remove('hidden');

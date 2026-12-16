@@ -87,6 +87,26 @@ fake.USUARIOS.push(
   conf(!!tn && tn.data.dono === 'Responsável Teste', 'transportadora nova gravada');
   await pag.waitForTimeout(300);
   conf(/Transportadora Nova Teste/.test(await lista(pag)), 'e volta para a lista com ela');
+  await pag.evaluate(() => { const x = document.getElementById('btn-ger-cancel') || document.querySelector('#ger-sheet-overlay [data-ger-fechar], #ger-sheet-overlay .icon-btn'); if (x) x.click(); });
+  await pag.waitForTimeout(300);
+  // atalho "+ Novo motorista" dentro do formulário da carga
+  await pag.click('#btn-new-carga');
+  await pag.waitForSelector('#carga-form', { state: 'visible' });
+  await pag.waitForTimeout(300);
+  conf(await pag.isVisible('#btn-cg-mot-novo'), 'no formulário da carga aparece "+ Novo motorista"');
+  await pag.check('#cg-retira'); await pag.waitForTimeout(100);
+  conf(!(await pag.isVisible('#btn-cg-mot-novo')), 'com "caminhão do cliente" o atalho some');
+  await pag.uncheck('#cg-retira'); await pag.waitForTimeout(100);
+  await pag.click('#btn-cg-mot-novo');
+  await pag.waitForSelector('#driver-sheet-overlay:not(.hidden)');
+  const naFrente = await pag.evaluate(() => { const r = document.getElementById('f-driver-nome').getBoundingClientRect(); const el = document.elementFromPoint(r.left + 10, r.top + r.height / 2); return !!el && !!el.closest('#driver-sheet-overlay'); });
+  conf(naFrente, 'o cadastro do motorista abre na frente da carga');
+  await pag.fill('#f-driver-nome', 'Motorista Da Carga Teste');
+  await pag.click('#driver-form button[type="submit"]');
+  await pag.waitForTimeout(900);
+  const escolhido = await pag.evaluate(() => document.getElementById('cg-motorista').value);
+  conf(!!motPorNome('Motorista Da Carga Teste') && escolhido === 'Motorista Da Carga Teste' && await pag.isVisible('#carga-form'), 'motorista cadastrado e já escolhido na carga, que continua aberta (' + escolhido + ')');
+  conf(!(await pag.isVisible('#ger-sheet-overlay')), 'não abre a lista de motoristas por cima da carga');
   await ctx.close();
 
   // ---------- com a marca e a aba Cargas só para ver ----------
@@ -106,12 +126,22 @@ fake.USUARIOS.push(
   console.log('Sem a marca:');
   ({ ctx, pag } = await entrar('teste-semcad'));
   conf(!(await botaoVisivel(pag)), 'o botão não aparece');
+  await pag.click('#btn-new-carga');
+  await pag.waitForSelector('#carga-form', { state: 'visible' });
+  await pag.waitForTimeout(300);
+  conf(!(await pag.isVisible('#btn-cg-mot-novo')), 'sem a marca: o formulário da carga não tem "+ Novo motorista"');
   await ctx.close();
 
   // ---------- senha mestre: a marca no perfil ----------
   console.log('Senha mestre:');
   ({ ctx, pag } = await entrar('teste-nicolas'));
   conf(!(await botaoVisivel(pag)), 'a senha mestre usa Cadastros (sem o botão na aba Cargas)');
+  await pag.click('#btn-new-carga');
+  await pag.waitForSelector('#carga-form', { state: 'visible' });
+  await pag.waitForTimeout(300);
+  conf(await pag.isVisible('#btn-cg-mot-novo'), 'senha mestre: o formulário da carga tem "+ Novo motorista"');
+  await pag.evaluate(() => { const x = document.getElementById('btn-carga-cancel'); if (x) x.click(); });
+  await pag.waitForTimeout(300);
   await pag.evaluate(() => { const t = document.querySelector('#admin-tabs [data-tab="cadastros"]'); if (t) t.click(); });
   await pag.waitForTimeout(500);
   await pag.evaluate(() => { const x = document.querySelector('#equipe-list [data-action="reset-membro"][data-id="semcad-t"]'); if (x) x.click(); });
