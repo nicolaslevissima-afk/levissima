@@ -254,7 +254,7 @@ MODULOS = {
              "    const marcar = e => { if (e.isTrusted && e.target && e.target.setAttribute) e.target.setAttribute('data-mexeu', '1'); };\n"
              "    wrap.addEventListener('input', marcar, true); wrap.addEventListener('change', marcar, true);"),
         ] + TROCAS_MANUTENCAO_1710 + TROCAS_MANUTENCAO_FICHAS + TROCAS_MANUTENCAO_2110 + TROCAS_MANUTENCAO_1711,
-        'inserir_antes': ('/* =====================================================================\n   Inicialização', ['manutencao-fichas.js', 'manutencao-extra.js']),
+        'inserir_antes': ('/* =====================================================================\n   Inicialização', ['manutencao-fichas.js', 'manutencao-extra.js', 'manutencao-so-chamado.js']),
     },
     'uniformes': {
         'titulo': ('<title>Levíssima Uniformes e EPI</title>', '<title>Uniformes e EPI · LEVÍSSIMA</title>'),

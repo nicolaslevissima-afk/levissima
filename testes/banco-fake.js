@@ -37,14 +37,25 @@ function lerToken(t) {
 function copia(v) { return v == null ? v : JSON.parse(JSON.stringify(v)); }
 
 function criarBanco() {
-  const b = { docs: new Map(), chat: [], seq: 0, log: [], paginas: new Set() };
+  const b = { docs: new Map(), chat: [], seq: 0, log: [], paginas: new Set(), mod: new Map() };
   function eventos(table, tipo, novo, velho) {
     for (const p of b.paginas) {
       if (p.isClosed()) { b.paginas.delete(p); continue; }
       p.evaluate(([t, e, n, v]) => window.__fakeEvento && window.__fakeEvento(t, e, n, v), [table, tipo, copia(novo), copia(velho)]).catch(() => {});
     }
   }
-  function quem(token) { const c = lerToken(token); const m = c.app_metadata || {}; return { papel: m.papel || '', ref: m.ref || '', nome: m.nome || '' }; }
+  function quem(token) { const c = lerToken(token); const m = c.app_metadata || {}; return { papel: m.papel || '', ref: m.ref || '', nome: m.nome || '', sub: c.sub || '', modulos: m.modulos || [] }; }
+  // módulos da fábrica (tabela modulo_docs) com a regra da 0071: Manutenção "só abre chamado"
+  function soChamado(eu) {
+    if (eu.papel !== 'equipe' || eu.ref.indexOf('escritorio:') !== 0 || (eu.modulos || []).indexOf('manutencao:gerir') >= 0) return false;
+    const d = b.docs.get('equipe/' + eu.ref.slice(11)); return !!(d && d.data && d.data.manutSoChamado);
+  }
+  function modVe(eu, r) { return r.modulo !== 'manutencao' || !soChamado(eu) || r.caminho === 'equipamentos' || r.caminho === 'config' || (r.caminho === 'chamados' && (r.dados || {}).abertoPorId === eu.sub); }
+  function modGrava(eu, p, novo) {
+    if (p.p_modulo !== 'manutencao' || !soChamado(eu)) return true;
+    if (p.p_caminho === 'config' && p.p_id === 'contador') return true;
+    return novo && p.p_caminho === 'chamados' && !b.mod.has(p.p_modulo + '/' + p.p_caminho + '/' + p.p_id) && (p.p_dados || {}).abertoPorId === eu.sub && (p.p_dados || {}).status === 'aberto';
+  }
   function gravarDoc(col, id, dados) {
     const k = col + '/' + id, antes = b.docs.get(k);
     const row = { colecao: col, id, data: dados };
@@ -108,6 +119,21 @@ function criarBanco() {
       const novo = { dono: eu.ref, dados, atualizado_em: new Date().toISOString() }; b.prefs.set(eu.ref, novo);
       return { data: copia(novo) };
     },
+    manut_so_chamado_0071: (p, eu) => ({ data: soChamado(eu) }),
+    modulo_gravar: (p, eu) => {
+      if (!modGrava(eu, p, true)) return erro('permissao');
+      const k = p.p_modulo + '/' + p.p_caminho + '/' + p.p_id, a = b.mod.get(k);
+      const dados = p.p_mesclar && a ? Object.assign({}, a.dados, p.p_dados) : copia(p.p_dados || {});
+      b.mod.set(k, { modulo: p.p_modulo, caminho: p.p_caminho, id: p.p_id, dados }); b.log.push({ em: Date.now(), mod: k });
+      return { data: copia(dados) };
+    },
+    modulo_atualizar: (p, eu) => {
+      if (!modGrava(eu, p, false)) return erro('permissao');
+      const k = p.p_modulo + '/' + p.p_caminho + '/' + p.p_id, a = b.mod.get(k); if (!a) return erro('nao_existe');
+      a.dados = Object.assign({}, a.dados, p.p_dados); return { data: copia(a.dados) };
+    },
+    modulo_travar: () => ({ data: { acquired: true, expiresAt: new Date(Date.now() + 3000).toISOString() } }),
+    modulo_soltar: () => ({ data: true }),
     doc_gravar: (p) => ({ data: docSet({ colecao: p.p_colecao, id: p.p_id, dados: p.p_dados, mesclar: p.p_mesclar, uniao: p.p_uniao }) }),
     doc_atualizar: (p) => { const a = b.docs.get(p.p_colecao + '/' + p.p_id); return { data: gravarDoc(p.p_colecao, p.p_id, mesclarCaminhos(a ? a.data : {}, p.p_dados)) }; },
     docs_lote: (p) => ({ data: (p.p_ops || []).map((o) => {
@@ -224,6 +250,7 @@ function criarBanco() {
       if (q.table === 'docs') rows = Array.from(b.docs.values());
       else if (q.table === 'chat_msgs') rows = b.chat.filter((m) => chatPode(eu) && (m.de === eu.ref || m.para === eu.ref));
       else if (q.table === 'preferencias') rows = Array.from((b.prefs || new Map()).values()).filter((r) => r.dono === eu.ref);
+      else if (q.table === 'modulo_docs') rows = Array.from(b.mod.values()).filter((r) => modVe(eu, r));
       else rows = [];
       q.filtros.forEach(([c, v]) => { rows = rows.filter((r) => r[c] === v); });
       if (q.op === 'delete') { rows.forEach((r) => { if (q.table === 'docs') { b.docs.delete(r.colecao + '/' + r.id); eventos('docs', 'DELETE', null, r); } }); return { data: null }; }

@@ -226,7 +226,15 @@
       return;
     }
     if (sb.realtime && sb.realtime.setAuth) sb.realtime.setAuth(s.access_token);
-    carregarQuem().then(function () { prontoResolver(true); });
+    carregarQuem().then(carregarSoChamado).then(function () { prontoResolver(true); });
+  }
+
+  // ---------- Manutenção "só abre chamado" (18/12/2026): marca no perfil do LEVÍSSIMA, conferida no banco (0071) ----------
+  function carregarSoChamado() {
+    if (MODULO !== 'manutencao' || !ident || ident.nivel !== 'usar' || String(ident.ref || '').indexOf('escritorio:') !== 0) { if (ident) ident.soChamado = false; return Promise.resolve(); }
+    var limite = new Promise(function (ok) { setTimeout(function () { ok(null); }, 4000); });
+    return Promise.race([sb.rpc('manut_so_chamado_0071').then(function (r) { return r && !r.error ? r.data === true : null; }, function () { return null; }), limite])
+      .then(function (v) { if (v !== null) ident.soChamado = v; });
   }
 
   // ---------- quem está usando, pelo próprio acesso: nome, função e turno (pedido de 17/10/2026) ----------
@@ -898,6 +906,7 @@
   window.LEVISSIMA = Object.freeze({
     modulo: MODULO, nomeModulo: NOME_MODULO, raiz: RAIZ, voltar: voltarAoInicio,
     quem: function () { return pronto.then(function () { return quem; }); },
+    soChamado: function () { return pronto.then(function () { return ident && typeof ident.soChamado === 'boolean' ? ident.soChamado : null; }); },
     fotos: Object.freeze({ preparar: prepararFoto, enviar: enviarFoto, url: urlFoto, ver: verFoto }),
     docs: Object.freeze({ enviar: enviarDoc, url: urlDoc, apagar: apagarDoc })
   });

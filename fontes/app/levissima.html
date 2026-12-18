@@ -3740,6 +3740,8 @@
       <label class="check"><input type="checkbox" id="f-equipe-vendas" /> Vê o painel de <b>Vendas</b> <span class="opt">(vendas por cliente e produto, comparativos e preços de referência)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-antecip" /> Vê a aba <b>Antecipações de compras</b> <span class="opt">(insumos faturados antes da entrega; quem é de Compras ou aprova compras já vê)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-prodext" /> Vê a aba <b>Produções externas</b> <span class="opt">(estoque, insumos, cobranças e laudos das fontes de fora)</span></label>
+      <div class="f-equipe-cm-box"><span class="f-equipe-cm-t"><b>Abas de todos</b> <span class="opt">(desmarque para esconder desta pessoa; o Início fica sempre)</span></span><div id="f-equipe-comuns" class="f-equipe-cm-lista"></div></div>
+      <label class="check"><input type="checkbox" id="f-equipe-manut-chamado" /> Manutenção das máquinas: <b>só abre chamado</b> e acompanha os que abriu <span class="opt">(precisa do módulo Manutenção marcado no acesso; não vê o resto da manutenção)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-px-corrige" /> Produções externas: <b>corrige e cancela</b> os lançamentos que fez <span class="opt">(fontes e CD, sempre com o motivo escrito)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-mp-forn" /> Matéria-prima: <b>edita Fornecedores</b> <span class="opt">(inclui e altera, mesmo com a aba Matéria-prima “só visualiza” ou “só inclui”)</span></label>
       <div class="f-equipe-cm-box"><span class="f-equipe-cm-t">Nas <b>cargas</b>, só estas marcas <span class="opt">(nada marcado: todas)</span></span><div id="f-equipe-cmarcas" class="f-equipe-cm-lista"></div></div>
@@ -4803,6 +4805,7 @@
       equipe = nomesCurtosEquipe(snap.docs.map(function(d) { var x = Object.assign({ id: d.id }, d.data()); x.nomeCompleto = x.nome || ''; if (x.pinHash) { x.temPin = true; delete x.pinHash; } return x; }));
       if (!equipeSeedChecked) { equipeSeedChecked = true; seedEquipeDb(); }
       if (session) render();
+      if (session && session.role === 'equipe' && modulosDaSessao().some(function(m) { return m.id === 'manutencao'; })) renderModulosNav(); // nome "Manutenção (abrir chamado)" depende do perfil
     }, function(err) { console.error('equipe error', err); });
   }
   function saveMembro(id, patch) {
@@ -6524,7 +6527,14 @@
     if (mode !== 'db' || !session) return [];
     if (session.role === 'admin') return MODULOS_FABRICA.map(function(m) { return Object.assign({ nivel: 'gerir' }, m); });
     if (session.role !== 'equipe' && session.role !== 'setor') return [];
-    return MODULOS_FABRICA.map(function(m) { var n = nivelDe(session.modulos, m.id); return n ? Object.assign({ nivel: n }, m) : null; }).filter(Boolean);
+    var eu = session.role === 'equipe' ? meuMembro() : null;
+    return MODULOS_FABRICA.map(function(m) {
+      var n = nivelDe(session.modulos, m.id);
+      if (!n) return null;
+      var x = Object.assign({ nivel: n }, m);
+      if (m.id === 'manutencao' && n === 'usar' && eu && eu.manutSoChamado) { x.nome = 'Manutenção (abrir chamado)'; x.desc = 'Abre chamado das máquinas e acompanha os que abriu'; }
+      return x;
+    }).filter(Boolean);
   }
   function linkModulo(id) { return 'modulos/' + id + '.html'; }
   function renderModulosNav() {
@@ -8471,6 +8481,12 @@
   var TABS = ['inicio', 'cargas', 'paletes', 'estoque', 'pcp', 'producao', 'materia', 'agenda', 'salas', 'qualidade', 'metas', 'vendas', 'compras', 'antecipacoes', 'prodexternas', 'trocas', 'marketing', 'producaohora', 'brindes', 'canhotos', 'minhaagenda', 'tarefas', 'chat', 'solicitacoes', 'ti', 'predial', 'organograma', 'cadastros', 'rh', 'fretes', 'pesquisas'];
   var ABAS_COMUNICACAO = ['minhaagenda', 'chat', 'solicitacoes']; // todo mundo do escritório tem (19 e 20/10/2026)
   var ABAS_CHAMADOS = ['ti', 'predial']; // chamados para a TI e a manutenção predial: todo mundo abre (09/11/2026)
+  // Abas que todo mundo do escritório tem (18/12/2026): no perfil (Cadastros › Equipe e Painel de permissões, "Abas de
+  // todos") dá para esconder cada uma de uma pessoa (campo abasOcultas no cadastro). O Início fica sempre.
+  var ABAS_COMUNS = [['minhaagenda', 'Minha agenda'], ['chat', 'Chat'], ['solicitacoes', 'Solicitações'], ['tarefas', 'Tarefas'], ['ti', 'TI'], ['predial', 'Manutenção predial']];
+  function abasOcultasDe(m) { var l = m && Array.isArray(m.abasOcultas) ? m.abasOcultas : []; return ABAS_COMUNS.map(function(a) { return a[0]; }).filter(function(a) { return l.indexOf(a) >= 0; }); }
+  function minhasAbasOcultas() { return session && session.role === 'equipe' ? abasOcultasDe(meuMembro()) : []; }
+  function refOcultaAba(ref, aba) { var r = String(ref || ''); if (r.indexOf('escritorio:') !== 0) return false; var m = equipe.find(function(x) { return x.id === r.slice(11); }); return abasOcultasDe(m).indexOf(aba) >= 0; }
   // Organograma (20/10/2026): escondido de todos; a senha mestre marca em Cadastros › Equipe com senha quem vê a aba
   function podeVerOrganograma() { if (!session) return false; if (session.ref === 'mestre' || (session.role === 'admin' && !session.soInclui && !session.ref)) return true; var m = meuMembro(); return !!(m && m.veOrganograma); }
   function ehEscritorio() { return !!session && (session.role === 'admin' || session.role === 'equipe'); }
@@ -8524,15 +8540,16 @@
     if (nvA === 'ver') ['btn-new', 'btn-new-carga', 'btn-new-entrada'].forEach(function(id) { var b = document.getElementById(id); if (b) b.classList.add('hidden'); });
   }
   function abasPermitidas() {
-    if (ehLiderProducao()) return ['inicio', 'producao'].concat(ABAS_CHAMADOS); // liderança: o Início, a Produção (lançar, ordens, indicadores e metas) e os chamados
+    var oc = minhasAbasOcultas(), semOcultas = function(l) { return oc.length ? l.filter(function(t) { return oc.indexOf(t) < 0; }) : l; };
+    if (ehLiderProducao()) return semOcultas(['inicio', 'producao'].concat(ABAS_CHAMADOS)); // liderança: o Início, a Produção (lançar, ordens, indicadores e metas) e os chamados
     if (session && session.role === 'equipe') {
       var escolhidas = (session.modulos || []).indexOf('abas') >= 0;
       // PCP (03/11/2026): quem tem a aba Produção (as ordens) vê também o PCP, logo antes dela
-      return pcpComAba(['inicio'].concat(ABAS_EQUIPE.filter(function(a) { return !escolhidas || temPermissao('aba:' + a[0]); }).map(function(a) { return a[0]; }))
+      return semOcultas(pcpComAba(['inicio'].concat(ABAS_EQUIPE.filter(function(a) { return !escolhidas || temPermissao('aba:' + a[0]); }).map(function(a) { return a[0]; }))
         .concat(podeVerCanhotos() ? ['canhotos'] : []).concat(mode === 'db' ? ABAS_COMUNICACAO : []).concat(podeVerTarefas() ? ['tarefas'] : []).concat(ABAS_CHAMADOS).concat(podeVerOrganograma() ? ['organograma'] : []).concat(podeVerBrindes() ? ['brindes'] : []).concat(podeVerMarketing() ? ['marketing'] : []).concat(podeVerVendas() ? ['vendas'] : [])
         .concat(podeVerAntecipacoes() ? ['antecipacoes'] : []).concat(podeVerProdExt() ? ['prodexternas'] : [])
         .concat(escolhidas && !temPermissao('aba:producao') && podeVerLancProducao() ? ['producao'] : [])
-        .concat(ABAS_OPCIONAIS.filter(function(a) { return veAbaOpcional(a[0]); }).map(function(a) { return a[0]; })));
+        .concat(ABAS_OPCIONAIS.filter(function(a) { return veAbaOpcional(a[0]); }).map(function(a) { return a[0]; }))));
     }
     var org = podeVerOrganograma(), brd = podeVerBrindes(), vds = podeVerVendas();
     return (mode === 'db' ? TABS : TABS.filter(function(t) { return t !== 'canhotos' && t !== 'tarefas' && ABAS_COMUNICACAO.indexOf(t) < 0; })).filter(function(t) { return (t !== 'organograma' || org) && (t !== 'brindes' || brd) && (t !== 'vendas' || vds) && t !== 'producaohora'; });
@@ -28406,6 +28423,10 @@
     document.getElementById('f-equipe-antecip').checked = !!(m && m.veAntecipacoes);
     document.getElementById('f-equipe-prodext').checked = !!(m && m.veProdExternas);
     document.getElementById('f-equipe-px-corrige').checked = !!(m && m.pxCorrigeLanc);
+    document.getElementById('f-equipe-manut-chamado').checked = !!(m && m.manutSoChamado);
+    var ocM = abasOcultasDe(m);
+    document.getElementById('f-equipe-comuns').innerHTML = ABAS_COMUNS.map(function(a) {
+      return '<label class="check"><input type="checkbox" class="f-equipe-comum" value="' + a[0] + '"' + (ocM.indexOf(a[0]) < 0 ? ' checked' : '') + ' /> ' + escapeHtml(a[1]) + '</label>'; }).join('');
     document.getElementById('f-equipe-mp-forn').checked = !!(m && m.mpEditaForn);
     document.getElementById('f-equipe-mp-laudos').checked = !!(m && m.mpEditaLaudos);
     document.getElementById('f-equipe-carrega-inv').checked = !!(m && m.carregaInventario);
@@ -28548,7 +28569,8 @@
         qualAprovacao: document.getElementById('f-equipe-qual-aprovacao').checked, qualAprova: document.getElementById('f-equipe-qual-aprova').checked,
         coordenador: coordS, setores: setoresS, compras: comprasS, aprovaCompra: aprovC, cargo: cargo, area: area,
         superiorId: superiorId, aniversario: anivD ? anivM + '-' + anivD : '', homenagens: homen, veOrganograma: document.getElementById('f-equipe-org').checked,
-        veBrindes: document.getElementById('f-equipe-brindes').checked, veMarketing: document.getElementById('f-equipe-mkt').checked, veVendas: document.getElementById('f-equipe-vendas').checked, veAntecipacoes: document.getElementById('f-equipe-antecip').checked, veProdExternas: document.getElementById('f-equipe-prodext').checked, pxCorrigeLanc: document.getElementById('f-equipe-px-corrige').checked, mpEditaForn: document.getElementById('f-equipe-mp-forn').checked, mpEditaLaudos: document.getElementById('f-equipe-mp-laudos').checked, carregaInventario: document.getElementById('f-equipe-carrega-inv').checked, cadastraMotoristas: document.getElementById('f-equipe-cad-mot').checked, cargasMarcas: Array.prototype.map.call(document.querySelectorAll('#f-equipe-cmarcas .f-equipe-cm:checked'), function(x) { return x.value; }), atendeTi: document.getElementById('f-equipe-atende-ti').checked, atendePredial: document.getElementById('f-equipe-atende-predial').checked, veLancProducao: document.getElementById('f-equipe-lanc-prod').checked, confirmaProducao: document.getElementById('f-equipe-conf-prod').checked, configuraPcp: document.getElementById('f-equipe-cfg-pcp').checked, editaOpConcluida: document.getElementById('f-equipe-op-concl').checked,
+        veBrindes: document.getElementById('f-equipe-brindes').checked, veMarketing: document.getElementById('f-equipe-mkt').checked, veVendas: document.getElementById('f-equipe-vendas').checked, veAntecipacoes: document.getElementById('f-equipe-antecip').checked, veProdExternas: document.getElementById('f-equipe-prodext').checked, pxCorrigeLanc: document.getElementById('f-equipe-px-corrige').checked, manutSoChamado: document.getElementById('f-equipe-manut-chamado').checked,
+          abasOcultas: Array.prototype.filter.call(document.querySelectorAll('#f-equipe-comuns .f-equipe-comum'), function(x) { return !x.checked; }).map(function(x) { return x.value; }), mpEditaForn: document.getElementById('f-equipe-mp-forn').checked, mpEditaLaudos: document.getElementById('f-equipe-mp-laudos').checked, carregaInventario: document.getElementById('f-equipe-carrega-inv').checked, cadastraMotoristas: document.getElementById('f-equipe-cad-mot').checked, cargasMarcas: Array.prototype.map.call(document.querySelectorAll('#f-equipe-cmarcas .f-equipe-cm:checked'), function(x) { return x.value; }), atendeTi: document.getElementById('f-equipe-atende-ti').checked, atendePredial: document.getElementById('f-equipe-atende-predial').checked, veLancProducao: document.getElementById('f-equipe-lanc-prod').checked, confirmaProducao: document.getElementById('f-equipe-conf-prod').checked, configuraPcp: document.getElementById('f-equipe-cfg-pcp').checked, editaOpConcluida: document.getElementById('f-equipe-op-concl').checked,
         aprovaCliente: document.getElementById('f-equipe-aprova-cli').checked, gestorDocumentos: document.getElementById('f-equipe-gestor-docs').checked, labValida: document.getElementById('f-equipe-lab-valida').checked, labGerencia: document.getElementById('f-equipe-lab-gerencia').checked, labRT: document.getElementById('f-equipe-lab-rt').checked, linhaProducao: document.getElementById('f-equipe-linha-prod').value, turnoProducao: document.getElementById('f-equipe-turno-prod').value, alertaEstoque: document.getElementById('f-equipe-alerta-est').checked };
       if (editingMembroId && membroAtual && nome !== (membroAtual.nomeCompleto || membroAtual.nome)) patch.nome = nome;
       return (editingMembroId
@@ -29527,7 +29549,7 @@
   var PERM_HIST_COL = 'permissoes-historico';
   function permData(iso) { var d = new Date(iso); if (!iso || isNaN(d.getTime())) return ''; var z = function(n) { return (n < 10 ? '0' : '') + n; }; return formatDateBR(d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate())); }
   var permUi = { grupo: '', busca: '', area: '', soApp: false, histAberto: false, hist: null, histCarregando: false, histFim: false, montado: false };
-  var PERM_GRUPOS = [['abas', 'Abas do escritório'], ['abasM', 'Abas da senha mestre'], ['perfil', 'Abas pelo perfil'], ['mods', 'Módulos da fábrica'], ['assina', 'Assinaturas'],
+  var PERM_GRUPOS = [['abas', 'Abas do escritório'], ['comuns', 'Abas de todos'], ['abasM', 'Abas da senha mestre'], ['perfil', 'Abas pelo perfil'], ['mods', 'Módulos da fábrica'], ['assina', 'Assinaturas'],
     ['cargas', 'Cargas'], ['estoque', 'Estoque e inventário'], ['compras', 'Compras'], ['mp', 'Matéria-prima por área'], ['producao', 'Produção e PCP'], ['lab', 'Laboratório e documentos'], ['outros', 'Chamados e avisos'], ['esp', 'Permissões especiais']];
   var PERM_CURTO = { paletes: 'Paletes', producao: 'Produção e PCP', materia: 'Matéria-prima', trocas: 'Trocas' };
   var PERM_ABA_DESC = { cargas: 'Lançar, alterar e acompanhar as cargas', paletes: 'Paletes e chapatex dos clientes', estoque: 'Estoque da fábrica e a produção hora a hora',
@@ -29562,6 +29584,7 @@
     ['compras', 'compras', 'Cotações', 'Assistente de compras (faz as cotações)', 'Lança as cotações e marca como comprado', false, permCargoEtapa('cotacao')],
     ['aprovaCompra', 'compras', 'Aprova compras', 'Aprova compras na etapa final', 'Aprovação da diretoria', true, permCargoEtapa('aprovacao')],
     ['cadastraMotoristas', 'cargas', 'Cadastra motoristas', 'Cadastra motoristas e transportadoras', 'Na aba Cargas: inclui e edita motoristas e transportadoras (excluir e a senha do motorista ficam com a senha mestre)'],
+    ['manutSoChamado', 'mods', 'Manutenção: só chamado', 'Manutenção das máquinas: só abre chamado', 'No módulo Manutenção, só abre chamado e acompanha os que abriu (precisa do módulo marcado no acesso)'],
     ['carregaInventario', 'estoque', 'Carrega inventário', 'Carrega o inventário geral', 'Carrega o PDF ou o Excel do inventário: substitui o saldo dos produtos acabados e dos insumos'],
     ['mpEditaForn', 'mp', 'Edita fornecedores', 'Matéria-prima: edita Fornecedores', 'Inclui e altera fornecedores mesmo com a aba Matéria-prima “só visualiza” ou “só inclui”'],
     ['mpEditaLaudos', 'mp', 'Edita laudos', 'Matéria-prima: edita Laudos', 'Inclui, corrige e exclui laudos mesmo com a aba Matéria-prima “só visualiza” ou “só inclui”'],
@@ -29587,6 +29610,7 @@
     var c = [];
     ABAS_EQUIPE.forEach(function(a) { c.push({ id: 'aba:' + a[0], aba: a[0], grupo: 'abas', tipo: 'aba', curto: PERM_CURTO[a[0]] || a[1], nome: 'Aba ' + a[1], desc: PERM_ABA_DESC[a[0]] || '' }); });
     ABAS_OPCIONAIS.forEach(function(a) { c.push({ id: 'aba:' + a[0], aba: a[0], grupo: 'abasM', tipo: 'abaM', curto: a[1], nome: 'Aba ' + a[1], desc: PERM_ABA_DESC[a[0]] || '', sens: true }); });
+    ABAS_COMUNS.forEach(function(a) { c.push({ id: 'comum:' + a[0], aba: a[0], grupo: 'comuns', tipo: 'comum', curto: a[1], nome: 'Aba ' + a[1], desc: 'Todo mundo do escritório tem; aqui dá para esconder de uma pessoa (vale na hora)' }); });
     PERM_MARCAS.filter(function(x) { return x[1] === 'perfil'; }).forEach(function(x) { c.push(permColMarca(x)); });
     MODULOS_FABRICA.forEach(function(m) { c.push({ id: 'mod:' + m.id, mod: m.id, grupo: 'mods', tipo: 'mod', curto: m.curto, nome: 'Módulo ' + m.nome, desc: m.desc }); });
     PERM_MARCAS.filter(function(x) { return x[1] !== 'perfil'; }).forEach(function(x) { c.push(permColMarca(x)); });
@@ -29609,11 +29633,14 @@
       if (c.tipo === 'aba' || c.tipo === 'abaM') {
         if (lider) r.lider = true;
         if (l.indexOf('aba:' + c.aba) >= 0) r.v = l.indexOf('ver:' + c.aba) >= 0 ? 'V' : l.indexOf('inclui:' + c.aba) >= 0 && c.tipo === 'aba' ? 'I' : 'E';
-      } else if (c.tipo === 'mod') { var n = nivelDe(l, c.mod); r.v = n === 'gerir' ? 'G' : n ? 'U' : ''; if (lider) r.lider = true; }
+      } else if (c.tipo === 'mod') { var n = nivelDe(l, c.mod); r.v = n === 'gerir' ? 'G' : n ? 'U' : ''; if (lider) r.lider = true; if (r.v === 'U' && c.mod === 'manutencao' && m.manutSoChamado) r.txt = 'Só abre chamado'; }
       else r.v = l.indexOf(c.esp) >= 0 ? 'S' : '';
     } else if (c.tipo === 'marca') {
       if (m[c.campo]) r.v = 'S';
       else if (c.deriva) { var f = c.deriva(m, l); if (f) { r.v = 'S'; r.fonte = f; } }
+    } else if (c.tipo === 'comum') {
+      if (!x) { r.semApp = true; return r; }
+      if (abasOcultasDe(m).indexOf(c.aba) < 0) { r.v = 'S'; r.txt = 'Vê'; }
     } else if (c.tipo === 'cmarcas' && Array.isArray(m.cargasMarcas) && m.cargasMarcas.length) {
       r.v = 'S'; r.txt = marcasCargasTexto(m.cargasMarcas);
     } else if (c.tipo === 'linha' && m.linhaProducao) {
@@ -29641,7 +29668,7 @@
     var cols = permColunas(), sem = [], sens = [];
     cols.forEach(function(c) {
       var quem = pess.filter(function(p) { return permValor(p.m, p.x, p.l, c).v; });
-      if (!quem.length && c.tipo === 'marca' && c.grupo !== 'perfil' && c.grupo !== 'mp' && c.grupo !== 'estoque' && c.campo !== 'qualAprovacao') sem.push(c.nome);
+      if (!quem.length && c.tipo === 'marca' && c.grupo !== 'perfil' && c.grupo !== 'mp' && c.grupo !== 'estoque' && c.grupo !== 'mods' && c.campo !== 'qualAprovacao') sem.push(c.nome);
       if (c.sens && quem.length) sens.push({ c: c, nomes: quem.map(function(p) { return primeiroNome(permNome(p.m)) + (permValor(p.m, p.x, p.l, c).fonte ? ' (pelo cargo)' : ''); }) });
     });
     var parados = pess.filter(function(p) { return p.x && permParado(p.uso, p.x.em); }).map(function(p) { return permNome(p.m) + (p.uso ? ' (usou ' + permData(p.uso) + ')' : ' (nunca usou)'); });
@@ -29776,6 +29803,7 @@
     if (c.tipo === 'aba') return [['', 'Não tem'], ['E', 'Edita'], ['I', 'Só inclui'], ['V', 'Só vê']];
     if (c.tipo === 'abaM') return [['', 'Não tem'], ['E', 'Edita'], ['V', 'Só vê']];
     if (c.tipo === 'mod') return [['', 'Não usa'], ['U', 'Usa'], ['G', 'Gerencia']];
+    if (c.tipo === 'comum') return [['S', 'Vê'], ['', 'Escondida']];
     return [['', 'Não'], ['S', 'Sim']];
   }
   function permAbrirCelula(id, colId) {
@@ -29805,7 +29833,7 @@
       }).join('') + '</div></fieldset>' +
       (c.esp === 'lider_producao' ? '<p class="frete-sub alerta">Marcando, a pessoa passa a ver só o lançamento da produção: as outras abas, módulos e permissões especiais do acesso saem.</p>' : '') +
       (c.sens ? '<p class="frete-sub alerta">Permissão sensível: confira se é isso mesmo.</p>' : '') +
-      (c.tipo === 'marca' ? '<p class="field-hint">Vale na hora.</p>' : '<p class="field-hint">Vale no próximo login da pessoa.</p>') +
+      (c.tipo === 'marca' || c.tipo === 'comum' ? '<p class="field-hint">Vale na hora.</p>' : '<p class="field-hint">Vale no próximo login da pessoa.</p>') +
       '<button type="button" class="btn-text" data-ger="perfil">Abrir o perfil</button>';
     gerAbrir({
       titulo: tit, botao: 'Salvar', html: html,
@@ -29836,6 +29864,11 @@
     if (c.tipo === 'marca') {
       var patch = {}; patch[c.campo] = novo === 'S';
       return saveMembro(m.id, patch).then(reg);
+    }
+    if (c.tipo === 'comum') {
+      var oc = abasOcultasDe(m).filter(function(a) { return a !== c.aba; });
+      if (novo !== 'S') oc.push(c.aba);
+      return saveMembro(m.id, { abasOcultas: oc }).then(reg);
     }
     var x = p.x, l = permNovosModulos(p.l, c, novo);
     return chamarAcesso({ acao: 'ajustar', ref: x.ref, nome: x.nome || permNome(m), modulos: l }).then(function() {
@@ -29978,7 +30011,7 @@
   function podeVerTarefas() { return !!session && mode === 'db' && (session.role === 'admin' || (session.role === 'equipe' && tfEuRef().indexOf('escritorio:') === 0)); }
   function tfPodeDistribuir() { if (!session) return false; if (session.role === 'admin') return true; var m = tfEu(); return !!(m && TF_GESTORES.indexOf(m.cargo) >= 0); }
   function tfPessoasPara() {
-    var m = tfEu(), todas = equipe.slice().sort(function(a, b) { return String(a.nomeCompleto || a.nome).localeCompare(String(b.nomeCompleto || b.nome), 'pt-BR'); });
+    var m = tfEu(), todas = equipe.filter(function(x) { return abasOcultasDe(x).indexOf('tarefas') < 0 || (m && x.id === m.id); }).sort(function(a, b) { return String(a.nomeCompleto || a.nome).localeCompare(String(b.nomeCompleto || b.nome), 'pt-BR'); });
     if (tfVeTudo()) return todas;
     if (!m) return [];
     return todas.filter(function(x) { return x.id === m.id || (!!m.area && x.area === m.area); });
@@ -30630,6 +30663,7 @@
   }
   function chatAvisarNova(m) {
     if (chatVendo(m.tipo, m.de)) return;
+    if (abasPermitidas().indexOf(m.tipo === 'chat' ? 'chat' : 'solicitacoes') < 0) return; // aba escondida desta pessoa
     if (m.tipo === 'chat') showToast('💬 Nova mensagem de ' + pessoaNome(m.de) + '.');
     else showToast(minhaRef() === 'mestre' ? '📨 Nova solicitação de ' + pessoaNome(m.de) + '.' : '📨 O Nicolas respondeu a sua solicitação.');
   }
@@ -30921,7 +30955,7 @@
     if (chat.aberta) { montarConversa(box, 'chat', chat.aberta, pessoaNome(chat.aberta), 'Toque numa mensagem para responder, reagir com 👍 ou 👎, editar ou apagar.', true); return; }
     chat.montada = '';
     var eu = minhaRef(), refs = {};
-    (chat.pessoas || []).forEach(function(p) { refs[p.ref] = true; });
+    (chat.pessoas || []).forEach(function(p) { if (!refOcultaAba(p.ref, 'chat')) refs[p.ref] = true; });
     chat.msgs.forEach(function(m) { if (m.tipo === 'chat') refs[outroDa(m)] = true; });
     delete refs[eu];
     var linhas = Object.keys(refs).map(function(r) {
@@ -31505,7 +31539,7 @@
     var p = c || { titulo: '', data: todayIso(), inicio: '', fim: '', tipo: 'trabalho', local: '', obs: '', participantes: [] };
     if (!chat.pessoas) carregarPessoasChat();
     function pessoasHtml() {
-      var ps = (chat.pessoas || []).filter(function(x) { return x.ref !== minhaRef(); }).slice().sort(function(a, b) { return nomePessoa(a.nome).localeCompare(nomePessoa(b.nome), 'pt-BR'); });
+      var ps = (chat.pessoas || []).filter(function(x) { return x.ref !== minhaRef() && (!refOcultaAba(x.ref, 'minhaagenda') || (p.participantes || []).indexOf(x.ref) >= 0); }).slice().sort(function(a, b) { return nomePessoa(a.nome).localeCompare(nomePessoa(b.nome), 'pt-BR'); });
       if (!ps.length) return '<p class="field-hint">' + (chat.pessoas ? 'Ninguém mais tem acesso próprio ao app ainda.' : 'Carregando as pessoas…') + '</p>';
       return ps.map(function(x) { return '<label class="check"><input type="checkbox" data-ag2-part="' + escapeHtml(x.ref) + '"' + ((p.participantes || []).indexOf(x.ref) >= 0 ? ' checked' : '') + ' /> ' + escapeHtml(nomePessoa(x.nome)) + '</label>'; }).join('');
     }
