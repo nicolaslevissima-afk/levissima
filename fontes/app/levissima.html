@@ -1467,6 +1467,8 @@
   .px-n { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--laranja); color: #1C2A2E; font-size: 0.6875rem; }
   .px-areas { margin: 4px 0 14px; }
   .px-mov.cancelado .px-mov-t { text-decoration: line-through; }
+  .px-corr-topo { border-left: 3px solid var(--laranja); padding: 2px 0 2px 10px; margin-bottom: 10px; }
+  .px-corr-info { font-weight: 600; }
   .pxa-uso { margin: 6px 0; }
   .pxa-uso summary { cursor: pointer; font-size: 0.8125rem; font-weight: 600; color: var(--teal); padding: 4px 0; }
   .pxa-ins { align-items: flex-end; flex-wrap: wrap; }
@@ -3738,6 +3740,7 @@
       <label class="check"><input type="checkbox" id="f-equipe-vendas" /> Vê o painel de <b>Vendas</b> <span class="opt">(vendas por cliente e produto, comparativos e preços de referência)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-antecip" /> Vê a aba <b>Antecipações de compras</b> <span class="opt">(insumos faturados antes da entrega; quem é de Compras ou aprova compras já vê)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-prodext" /> Vê a aba <b>Produções externas</b> <span class="opt">(estoque, insumos, cobranças e laudos das fontes de fora)</span></label>
+      <label class="check"><input type="checkbox" id="f-equipe-px-corrige" /> Produções externas: <b>corrige e cancela</b> os lançamentos que fez <span class="opt">(fontes e CD, sempre com o motivo escrito)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-mp-forn" /> Matéria-prima: <b>edita Fornecedores</b> <span class="opt">(inclui e altera, mesmo com a aba Matéria-prima “só visualiza” ou “só inclui”)</span></label>
       <div class="f-equipe-cm-box"><span class="f-equipe-cm-t">Nas <b>cargas</b>, só estas marcas <span class="opt">(nada marcado: todas)</span></span><div id="f-equipe-cmarcas" class="f-equipe-cm-lista"></div></div>
       <label class="check"><input type="checkbox" id="f-equipe-cad-mot" /> Cadastra <b>motoristas e transportadoras</b> <span class="opt">(na aba Cargas: inclui e edita; excluir e a senha do motorista ficam com a senha mestre)</span></label>
@@ -24211,6 +24214,7 @@
   // ----- folha genérica (formulários desta parte) -----
   var ger = null;
   function gerAbrir(cfg) {
+    if (pxCorrPendente) { cfg = pxComCorrecao(cfg, pxCorrPendente); pxCorrPendente = null; } // Produções externas: corrigir um lançamento
     ger = cfg;
     document.getElementById('ger-sheet-title').textContent = cfg.titulo;
     document.getElementById('ger-form-body').innerHTML = cfg.html;
@@ -24222,7 +24226,7 @@
     document.querySelector('#ger-sheet-overlay .sheet').scrollTop = 0;
     if (cfg.depois) cfg.depois();
   }
-  function gerFechar() { var eraPh = !!(ger && ger.ph); document.getElementById('ger-sheet-overlay').classList.add('hidden'); ger = null; if (eraPh) retomadaLimpar(); }
+  function gerFechar() { var eraPh = !!(ger && ger.ph), aoFechar = ger && ger.aoFechar; document.getElementById('ger-sheet-overlay').classList.add('hidden'); ger = null; if (eraPh) retomadaLimpar(); if (aoFechar) aoFechar(); }
   function gerErro(msg) { var e = document.getElementById('ger-form-error'); e.textContent = msg; e.classList.remove('hidden'); return false; }
   function gerVal(id) { var el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; }
   document.getElementById('ger-form').addEventListener('submit', function(e) {
@@ -28350,6 +28354,7 @@
       if (m.veVendas) chips += '<span class="func-chip">vê Vendas</span>';
       if (m.veAntecipacoes) chips += '<span class="func-chip">vê Antecipações</span>';
       if (m.veProdExternas) chips += '<span class="func-chip">vê Produções externas</span>';
+      if (m.pxCorrigeLanc) chips += '<span class="func-chip">corrige lançamentos das Produções externas</span>';
       if (m.atendeTi) chips += '<span class="func-chip">atende a TI</span>';
       if (m.atendePredial) chips += '<span class="func-chip">atende a manutenção predial</span>';
       if (m.veLancProducao) chips += '<span class="func-chip">corrige lançamentos da produção</span>';
@@ -28400,6 +28405,7 @@
     document.getElementById('f-equipe-vendas').checked = !!(m && m.veVendas);
     document.getElementById('f-equipe-antecip').checked = !!(m && m.veAntecipacoes);
     document.getElementById('f-equipe-prodext').checked = !!(m && m.veProdExternas);
+    document.getElementById('f-equipe-px-corrige').checked = !!(m && m.pxCorrigeLanc);
     document.getElementById('f-equipe-mp-forn').checked = !!(m && m.mpEditaForn);
     document.getElementById('f-equipe-mp-laudos').checked = !!(m && m.mpEditaLaudos);
     document.getElementById('f-equipe-carrega-inv').checked = !!(m && m.carregaInventario);
@@ -28542,7 +28548,7 @@
         qualAprovacao: document.getElementById('f-equipe-qual-aprovacao').checked, qualAprova: document.getElementById('f-equipe-qual-aprova').checked,
         coordenador: coordS, setores: setoresS, compras: comprasS, aprovaCompra: aprovC, cargo: cargo, area: area,
         superiorId: superiorId, aniversario: anivD ? anivM + '-' + anivD : '', homenagens: homen, veOrganograma: document.getElementById('f-equipe-org').checked,
-        veBrindes: document.getElementById('f-equipe-brindes').checked, veMarketing: document.getElementById('f-equipe-mkt').checked, veVendas: document.getElementById('f-equipe-vendas').checked, veAntecipacoes: document.getElementById('f-equipe-antecip').checked, veProdExternas: document.getElementById('f-equipe-prodext').checked, mpEditaForn: document.getElementById('f-equipe-mp-forn').checked, mpEditaLaudos: document.getElementById('f-equipe-mp-laudos').checked, carregaInventario: document.getElementById('f-equipe-carrega-inv').checked, cadastraMotoristas: document.getElementById('f-equipe-cad-mot').checked, cargasMarcas: Array.prototype.map.call(document.querySelectorAll('#f-equipe-cmarcas .f-equipe-cm:checked'), function(x) { return x.value; }), atendeTi: document.getElementById('f-equipe-atende-ti').checked, atendePredial: document.getElementById('f-equipe-atende-predial').checked, veLancProducao: document.getElementById('f-equipe-lanc-prod').checked, confirmaProducao: document.getElementById('f-equipe-conf-prod').checked, configuraPcp: document.getElementById('f-equipe-cfg-pcp').checked, editaOpConcluida: document.getElementById('f-equipe-op-concl').checked,
+        veBrindes: document.getElementById('f-equipe-brindes').checked, veMarketing: document.getElementById('f-equipe-mkt').checked, veVendas: document.getElementById('f-equipe-vendas').checked, veAntecipacoes: document.getElementById('f-equipe-antecip').checked, veProdExternas: document.getElementById('f-equipe-prodext').checked, pxCorrigeLanc: document.getElementById('f-equipe-px-corrige').checked, mpEditaForn: document.getElementById('f-equipe-mp-forn').checked, mpEditaLaudos: document.getElementById('f-equipe-mp-laudos').checked, carregaInventario: document.getElementById('f-equipe-carrega-inv').checked, cadastraMotoristas: document.getElementById('f-equipe-cad-mot').checked, cargasMarcas: Array.prototype.map.call(document.querySelectorAll('#f-equipe-cmarcas .f-equipe-cm:checked'), function(x) { return x.value; }), atendeTi: document.getElementById('f-equipe-atende-ti').checked, atendePredial: document.getElementById('f-equipe-atende-predial').checked, veLancProducao: document.getElementById('f-equipe-lanc-prod').checked, confirmaProducao: document.getElementById('f-equipe-conf-prod').checked, configuraPcp: document.getElementById('f-equipe-cfg-pcp').checked, editaOpConcluida: document.getElementById('f-equipe-op-concl').checked,
         aprovaCliente: document.getElementById('f-equipe-aprova-cli').checked, gestorDocumentos: document.getElementById('f-equipe-gestor-docs').checked, labValida: document.getElementById('f-equipe-lab-valida').checked, labGerencia: document.getElementById('f-equipe-lab-gerencia').checked, labRT: document.getElementById('f-equipe-lab-rt').checked, linhaProducao: document.getElementById('f-equipe-linha-prod').value, turnoProducao: document.getElementById('f-equipe-turno-prod').value, alertaEstoque: document.getElementById('f-equipe-alerta-est').checked };
       if (editingMembroId && membroAtual && nome !== (membroAtual.nomeCompleto || membroAtual.nome)) patch.nome = nome;
       return (editingMembroId
@@ -29542,6 +29548,7 @@
     ['veVendas', 'perfil', 'Vendas', 'Vê o painel de Vendas', 'Vendas por cliente e produto, comparativos e preços de referência', true],
     ['veAntecipacoes', 'perfil', 'Antecipações', 'Vê a aba Antecipações de compras', 'Insumos faturados antes da entrega', false, function(m) { return m.compras ? 'por ser de Compras' : m.aprovaCompra ? 'por aprovar compras' : ''; }],
     ['veProdExternas', 'perfil', 'Produções externas', 'Vê a aba Produções externas', 'Fontes de fora, CD Renan e fretes das fontes'],
+    ['pxCorrigeLanc', 'perfil', 'Corrige lançamentos', 'Produções externas: corrige e cancela os lançamentos que fez', 'Nas fontes e no CD Renan, corrige ou cancela os próprios lançamentos, sempre com o motivo escrito (vale mesmo com o acesso só inclui)'],
     ['faturamento', 'assina', 'Faturamento', 'Dá o ok do faturamento', 'Ok do faturamento nas cargas'],
     ['conferente', 'assina', 'Conferente', 'Confere o carregamento (expedição)', 'Conferência por código de barras e conclusão do carregamento'],
     ['financeiro', 'assina', 'Financeiro', 'Dá o ok do financeiro', 'Pedidos da força de vendas'],
@@ -32969,6 +32976,7 @@
     });
   }
   function pxGravar(k, id, dados) {
+    if (k === 'mov' && pxCorr && pxCorr.salvando && id !== pxCorr.orig.id) return pxGravarCorrecao(id, dados);
     if (mode === 'db' && db) return db.collection(PX_COL[k]).doc(id).set(dados);
     var i = pxd[k].findIndex(function(x) { return x.id === id; }), novo = Object.assign({ id: id }, dados);
     if (i >= 0) pxd[k][i] = novo; else pxd[k].push(novo);
@@ -33007,7 +33015,7 @@
   function pxMovs(fid) { return pxd.mov.filter(function(m) { return m.fonteId === fid; }); }
   function pxSaldos(fid) {
     var s = {};
-    pxMovs(fid).forEach(function(m) { if (m.cancelado) return; (m.efeitos || []).forEach(function(e) { var k = e.item + '|' + e.local; s[k] = arred3((s[k] || 0) + (Number(e.qtd) || 0)); }); });
+    pxMovs(fid).forEach(function(m) { if (m.cancelado || (pxIgnorar && m.id === pxIgnorar)) return; (m.efeitos || []).forEach(function(e) { var k = e.item + '|' + e.local; s[k] = arred3((s[k] || 0) + (Number(e.qtd) || 0)); }); });
     // cargas carregadas que saíram desta fonte (12/11/2026): baixam do estoque na fonte
     var cfg = pxCfg(fid);
     cargas.forEach(function(c) {
@@ -33019,7 +33027,7 @@
     });
     // entradas no CD que vieram desta fonte (26/11/2026): saem do estoque na fonte
     pxd.mov.forEach(function(m) {
-      if (m.cancelado || m.tipo !== 'cd-entrada' || m.origem !== fid) return;
+      if (m.cancelado || m.tipo !== 'cd-entrada' || m.origem !== fid || (pxIgnorar && m.id === pxIgnorar)) return;
       (m.itens || []).forEach(function(i) { var k = i.item + '|fonte'; s[k] = arred3((s[k] || 0) - (Number(i.qtd) || 0)); });
     });
     return s;
@@ -33188,15 +33196,136 @@
     var itens = (m.itens || []).map(function(i) { return (PX_MOV[m.tipo] && /contagem/.test(m.tipo) ? 'contou ' : '') + pxQ(i.qtd, pxUnItem(cfg, i.item)) + ' ' + pxNomeItem(cfg, i.item); });
     return itens.join(' · ');
   }
+  // Corrigir e cancelar lançamento (18/12/2026, pedido para o Thiago): quem tem a marca "Produções externas: corrige e
+  // cancela os lançamentos que fez" (perfil) corrige ou cancela os PRÓPRIOS lançamentos das fontes e do CD, mesmo com o
+  // acesso "só inclui"; a senha mestre e quem edita a aba, os de todos. Sempre com o motivo escrito. Corrigir abre o
+  // lançamento preenchido: ao salvar, o original fica cancelado como "corrigido" (motivo, quem e quando, ligado ao novo)
+  // e o corrigido entra no lugar, com "corrige" apontando o original; nada é apagado. O banco faz o mesmo (0070).
+  var pxIgnorar = '', pxCorr = null, pxCorrPendente = null;
+  function pxMarcaCorrige() { if (!session || session.role !== 'equipe') return false; var me = meuMembro(); return !!(me && me.pxCorrigeLanc) && podeVerProdExt(); }
+  function pxLancMeu(m) { var r = minhaRef(); return !!(m && r && m.porRef === r); }
+  function pxPodeMexerMov(m) {
+    if (!m || m.cancelado || !session || !podeVerProdExt()) return false;
+    if (session.role === 'admin') return !session.soInclui;
+    if (pxMarcaCorrige() && pxLancMeu(m)) return true;
+    return pxPodeEditar() && nivelDaAba('prodexternas') === 'edita';
+  }
+  function pxQuandoTxt(iso) { if (!iso) return ''; var d = new Date(iso), z = function(n) { return ('0' + n).slice(-2); }; return isNaN(d) ? '' : ' em ' + z(d.getDate()) + '/' + z(d.getMonth() + 1) + '/' + d.getFullYear() + ' às ' + z(d.getHours()) + 'h' + z(d.getMinutes()); }
+  function pxMovRegistroHtml(m) {
+    var h = '';
+    if (m.corrige && m.corrige.id) h += '<div class="frete-sub px-corr-info">correção do lançamento de ' + escapeHtml(formatDateBR(m.corrige.data || '') || '—') + (m.corrige.por ? ' (de ' + escapeHtml(m.corrige.por) + ')' : '') + ': ' + escapeHtml(m.corrige.motivo || '') + '</div>';
+    if (m.cancelado) h += '<div class="frete-sub alerta">' + (m.corrigidoPor ? 'corrigido' : 'cancelado') + ' por ' + escapeHtml(m.canceladoPor || '—') + escapeHtml(pxQuandoTxt(m.canceladoEm)) + ': ' + escapeHtml(m.motivoCancel || '') + (m.corrigidoPor ? ' (a correção está nos lançamentos)' : '') + '</div>';
+    return h;
+  }
+  function pxMovAcoesHtml(m, ed) {
+    if (m.cancelado) return '';
+    var fr = ed && m.frete && pxFretePendente(m) ? '<button type="button" class="btn-text" data-px="frete-valor" data-id="' + escapeHtml(m.id) + '"><b>Informar o frete</b></button>' : '';
+    var mexe = pxPodeMexerMov(m) ? '<button type="button" class="btn-text" data-px="mov-corrigir" data-id="' + escapeHtml(m.id) + '">Corrigir</button><button type="button" class="btn-text danger" data-px="mov-cancelar" data-id="' + escapeHtml(m.id) + '">Cancelar lançamento</button>' : '';
+    return fr || mexe ? '<div class="frete-acoes">' + fr + mexe + '</div>' : '';
+  }
+  function pxChipMov(m) { return m.cancelado ? '<span class="chip-est">' + (m.corrigidoPor ? 'Corrigido' : 'Cancelado') + '</span>' : m.corrige && m.corrige.id ? '<span class="chip-est confirmar">Correção</span>' : ''; }
+  function pxCorrigirMov(m) {
+    if (!pxPodeMexerMov(m)) return;
+    var abrir = PX_MOV[m.tipo] ? function() { var f0 = pxUi.fonte; pxUi.fonte = m.fonteId; try { pxAbrirMov(m.tipo); } finally { pxUi.fonte = f0; } }
+      : m.tipo === 'cd-entrada' ? function() { cdAbrirEntrada(m.fonteId); } : m.tipo === 'cd-saida' ? function() { cdAbrirSaida(m.fonteId); }
+      : m.tipo === 'cd-perda' ? function() { cdAbrirPerda(m.fonteId); } : m.tipo === 'cd-contagem' ? function() { cdAbrirContagem(m.fonteId); }
+      : m.tipo === 'cd-paletes' ? function() { cdAbrirAcerto(m.fonteId, ''); } : null;
+    if (!abrir) return;
+    pxIgnorar = m.id; pxCorrPendente = m;
+    try { abrir(); } finally { pxCorrPendente = null; if (!pxCorr) pxIgnorar = ''; }
+  }
+  function pxComCorrecao(cfg, m) {
+    pxCorr = { orig: m, motivo: '', salvando: false };
+    var t = (PX_MOV[m.tipo] || CD_MOV[m.tipo] || {}).curto || m.tipo, c = Object.assign({}, cfg);
+    c.titulo = 'Corrigir · ' + cfg.titulo;
+    c.botao = 'Salvar a correção';
+    c.html = '<div class="px-corr-topo"><p class="hint">Corrigindo o lançamento <b>' + escapeHtml(t) + '</b> de ' + escapeHtml(formatDateBR(m.data) || '—') + ' (de ' + escapeHtml(m.por || '—') + '). ' +
+      'O original fica registrado como corrigido, com o motivo, e este entra no lugar.</p>' +
+      '<label>Motivo da correção <span class="req">*</span><textarea id="px-corr-motivo" rows="2" maxlength="300" placeholder="O que estava errado"></textarea></label></div>' + cfg.html;
+    c.depois = function() { if (cfg.depois) cfg.depois(); pxPreencherCorrecao(m); };
+    c.salvar = function() {
+      var mo = gerVal('px-corr-motivo');
+      if (mo.length < 3) return gerErro('Escreva o motivo da correção.');
+      pxCorr.motivo = mo; pxCorr.salvando = true;
+      var r = cfg.salvar();
+      if (!(r && r.then)) { pxCorr.salvando = false; return r; }
+      return r.then(function(v) { if (pxCorr) pxCorr.salvando = false; return v; }, function(e) { if (pxCorr) pxCorr.salvando = false; throw e; });
+    };
+    c.aoFechar = function() { pxCorr = null; pxIgnorar = ''; if (cfg.aoFechar) cfg.aoFechar(); };
+    return c;
+  }
+  // preenche o formulário com o lançamento original (os campos seguem os nomes dos formulários: pxm-* nas fontes, cdm-* no CD)
+  function pxPreencherCorrecao(m) {
+    var body = document.getElementById('ger-form-body'), p = CD_MOV[m.tipo] ? 'cdm' : 'pxm';
+    var por = function(id, v) { var el = document.getElementById(id); if (el && v != null && v !== '') el.value = String(v); return el; };
+    var porN = function(id, v) { return por(id, Number(v) ? v : ''); };
+    var dispara = function(el, tipo) { if (el) el.dispatchEvent(new Event(tipo || 'change', { bubbles: true })); };
+    por(p + '-data', m.data);
+    if (m.tipo === 'cd-entrada' && m.origem) dispara(por('cdm-origem', m.origem));
+    if (m.tipo === 'cd-entrada' && m.cargaId) { var sc = document.getElementById('cdm-carga'); if (sc && Array.prototype.some.call(sc.options, function(o) { return o.value === m.cargaId; })) { sc.value = m.cargaId; dispara(sc); } }
+    if (m.local) dispara(por('pxm-local', m.local));
+    ['nf', 'lote', 'destino', 'motivo', 'obs', 'placa', 'cliente', 'cidade'].forEach(function(f) { por(p + '-' + f, m[f]); });
+    if (m.freteiro && (m.freteiro.id || m.freteiro.nome)) {
+      var sel = document.getElementById(p + '-fr');
+      if (sel) {
+        var cad = !!m.freteiro.id && Array.prototype.some.call(sel.options, function(o) { return o.value === m.freteiro.id; });
+        sel.value = cad ? m.freteiro.id : '_outro';
+        if (!cad) por(p + '-fr-outro', m.freteiro.nome);
+        cdFreteiroTrocou(p, sel);
+      }
+    }
+    var acha = function(i) {
+      var sel2 = i.k ? '[data-k="' + i.k + '"]' : i.origem ? '[data-k="e|' + i.origem + '|' + i.item + '"]' : '[data-item="' + i.item + '"]';
+      return body.querySelector('.pxm-q' + sel2 + ', .cdm-q' + sel2 + ', .cdm-c' + sel2);
+    };
+    if (/contagem/.test(m.tipo) && !CD_MOV[m.tipo]) body.querySelectorAll('.pxm-q').forEach(function(inp) { inp.value = ''; }); // contagem: só o que foi contado
+    var faltou = [];
+    (m.itens || []).forEach(function(i) {
+      if (i.k === 'pal|cd') return por('cdm-cont-pal', i.qtd);
+      if (i.k === 'cha|cd') return por('cdm-cont-cha', i.qtd);
+      var inp = acha(i);
+      if (inp) inp.value = String(i.qtd); else faltou.push(i);
+    });
+    if (m.tipo === 'producao') {
+      var q1 = body.querySelector('.pxm-q'); if (q1) dispara(q1, 'input');
+      body.querySelectorAll('.pxm-c').forEach(function(inp) { inp.value = ''; });
+      (m.consumo || []).forEach(function(c) { var inp = body.querySelector('.pxm-c[data-item="' + c.item + '"]'); if (inp) inp.value = String(c.qtd); });
+    }
+    var pa = m.paletes || {}, ch = m.chapas || {};
+    if (m.tipo === 'cd-entrada') { porN('cdm-pal-a', pa.entrou); porN('cdm-pal-b', pa.saiu); porN('cdm-cha-a', ch.entrou); porN('cdm-cha-b', ch.saiu); }
+    if (m.tipo === 'cd-saida') { porN('cdm-pal-a', pa.saiu); porN('cdm-pal-b', pa.entrou); porN('cdm-cha-a', ch.saiu); porN('cdm-cha-b', ch.entrou); }
+    if (m.tipo === 'cd-paletes') { porN('cdm-dev-pal', pa.entrou); porN('cdm-lev-pal', pa.saiu); porN('cdm-dev-cha', ch.entrou); porN('cdm-lev-cha', ch.saiu); }
+    if (m.frete) {
+      if (m.tipo === 'saida') porN('pxm-paletes', m.frete.paletes);
+      por('pxf-cidade', m.frete.cidade);
+      var v = document.getElementById('pxf-valor');
+      if (v && m.frete.valorPalete != null) { v.value = String(m.frete.valorPalete); v.dataset.mexeu = '1'; }
+      pxFreteAtualizar(m.frete.fonteId, Number(m.frete.paletes) || 0);
+    }
+    if (faltou.length) gerErro('Confira os produtos: ' + faltou.length + (faltou.length === 1 ? ' item do lançamento original não está' : ' itens do lançamento original não estão') + ' na lista.');
+  }
+  function pxGravarCorrecao(id, dados) {
+    var o = pxCorr.orig, mo = pxCorr.motivo, agora = new Date().toISOString(), quem = quemSessao(), ref = minhaRef();
+    pxCorr.salvando = false;
+    var novo = Object.assign({}, dados, { corrige: { id: o.id, data: o.data || '', por: o.por || '', motivo: mo, em: agora } });
+    var velho = Object.assign(pxSemId(o), { cancelado: true, motivoCancel: mo, canceladoPor: quem, canceladoPorRef: ref, canceladoEm: agora, corrigidoPor: id });
+    if (mode === 'db' && db) {
+      var bt = db.batch();
+      bt.set(db.collection(PX_COL.mov).doc(id), novo);
+      bt.set(db.collection(PX_COL.mov).doc(o.id), velho);
+      return bt.commit().then(function() { showToast('Correção salva: o original ficou registrado como corrigido.'); });
+    }
+    return pxGravar('mov', id, novo).then(function() { return pxGravar('mov', o.id, velho); });
+  }
   function pxMovHtml(m, cfg, ed) {
     var t = PX_MOV[m.tipo] || { curto: m.tipo }, local = m.local === 'unidade' ? ' · na nossa unidade' : m.local === 'fonte' && (m.tipo === 'saida' || m.tipo === 'perda' || m.tipo === 'contagem') ? ' · na fonte' : '';
     var consumo = (m.consumo || []).filter(function(c) { return Number(c.qtd) > 0; }).map(function(c) { return pxQ(c.qtd, pxUnItem(cfg, c.item)) + ' ' + pxNomeItem(cfg, c.item); }).join(', ');
-    return '<div class="frete-item px-mov' + (m.cancelado ? ' cancelado' : '') + '"><div class="frete-top"><span class="px-mov-t"><b>' + escapeHtml(t.curto) + '</b>' + escapeHtml(local) + ' · ' + escapeHtml(formatDateBR(m.data)) + '</span>' + (m.cancelado ? '<span class="chip-est">Cancelado</span>' : m.frete && pxFretePendente(m) ? '<span class="chip-est confirmar">frete sem valor</span>' : '') + '</div>' +
+    return '<div class="frete-item px-mov' + (m.cancelado ? ' cancelado' : '') + '"><div class="frete-top"><span class="px-mov-t"><b>' + escapeHtml(t.curto) + '</b>' + escapeHtml(local) + ' · ' + escapeHtml(formatDateBR(m.data)) + '</span>' + (pxChipMov(m) || (m.frete && pxFretePendente(m) ? '<span class="chip-est confirmar">frete sem valor</span>' : '')) + '</div>' +
       '<div class="frete-sub">' + escapeHtml(pxMovResumo(m, cfg) || '—') + '</div>' +
       (consumo ? '<div class="frete-sub">insumos usados: ' + escapeHtml(consumo) + '</div>' : '') +
       (m.frete || m.freteiro ? '<div class="frete-sub">' + escapeHtml([m.freteiro && m.freteiro.nome ? 'freteiro ' + m.freteiro.nome : '', m.placa ? 'placa ' + m.placa : '', m.frete ? pxFreteTxt(m.frete) : ''].filter(Boolean).join(' · ')) + '</div>' : '') +
       '<div class="frete-sub">' + escapeHtml([m.nf ? 'NF/romaneio ' + m.nf : '', m.lote ? 'lote ' + m.lote : '', m.destino, m.motivo, m.obs, 'por ' + (m.por || '—')].filter(Boolean).join(' · ')) + '</div>' +
-      (m.cancelado ? '<div class="frete-sub alerta">cancelado por ' + escapeHtml(m.canceladoPor || '—') + ': ' + escapeHtml(m.motivoCancel || '') + '</div>' : ed ? '<div class="frete-acoes">' + (m.frete && pxFretePendente(m) ? '<button type="button" class="btn-text" data-px="frete-valor" data-id="' + escapeHtml(m.id) + '"><b>Informar o frete</b></button>' : '') + '<button type="button" class="btn-text danger" data-px="mov-cancelar" data-id="' + escapeHtml(m.id) + '">Cancelar lançamento</button></div>' : '') + '</div>';
+      pxMovRegistroHtml(m) + pxMovAcoesHtml(m, ed) + '</div>';
   }
   function pxOrdemMov(a, b) { return String(b.data || '').localeCompare(String(a.data || '')) || String(b.em || '').localeCompare(String(a.em || '')); }
   function pxUltimos(fid, cfg, tipoItens, n) {
@@ -33545,7 +33674,7 @@
       (m.itens || []).concat((m.consumo || []).map(function(c) { return Object.assign({ consumo: true }, c); })).forEach(function(i, idx) {
         var fr = idx ? null : m.frete;
         l.push([cfg.nome, formatDateBR(m.data), i.consumo ? t + ' (insumo usado)' : t, pxNomeItem(cfg, i.item), num(i.qtd), pxUnItem(cfg, i.item), m.local === 'unidade' ? 'nossa unidade' : m.local === 'fonte' ? 'fonte' : m.tipo === 'transferencia' ? 'fonte → unidade' : '', m.nf, m.lote, m.destino || m.motivo,
-          idx ? '' : (m.freteiro && m.freteiro.nome) || '', fr ? fr.cidade : '', fr ? num(fr.paletes) : '', fr ? num(fr.valorPalete) : '', fr ? (pxFretePendente(m) ? 'sem valor' : num(fr.total)) : '', m.por, m.cancelado ? 'cancelado: ' + (m.motivoCancel || '') : ''].map(esc).join(';'));
+          idx ? '' : (m.freteiro && m.freteiro.nome) || '', fr ? fr.cidade : '', fr ? num(fr.paletes) : '', fr ? num(fr.valorPalete) : '', fr ? (pxFretePendente(m) ? 'sem valor' : num(fr.total)) : '', m.por, m.cancelado ? (m.corrigidoPor ? 'corrigido' : 'cancelado') + ' por ' + (m.canceladoPor || '—') + ': ' + (m.motivoCancel || '') : m.corrige && m.corrige.id ? 'correção do lançamento de ' + formatDateBR(m.corrige.data || '') + ': ' + (m.corrige.motivo || '') : ''].map(esc).join(';'));
       });
     });
     triggerDownload(new Blob(['﻿' + l.join('\r\n')], { type: 'text/csv;charset=utf-8' }), 'levissima-producao-externa-' + fid + '-' + todayIso() + '.csv');
@@ -33602,7 +33731,7 @@
   function cdSaldos(cid, ate) {
     var s = {};
     cdMovs(cid).forEach(function(m) {
-      if (m.cancelado || (ate && String(m.data || '') > ate)) return;
+      if (m.cancelado || (ate && String(m.data || '') > ate) || (pxIgnorar && m.id === pxIgnorar)) return;
       (m.efeitos || []).forEach(function(e) { s[e.k] = arred3((s[e.k] || 0) + (Number(e.qtd) || 0)); });
     });
     return s;
@@ -33740,7 +33869,7 @@
   function cdAbrirEntrada(cid) {
     var cd = cdDe(cid), st = { origem: PX_FONTES[0].id, cargaId: '', passou: false };
     var usadas = {};
-    cdMovs(cid).forEach(function(m) { if (m.cargaId && !m.cancelado) usadas[m.cargaId] = true; });
+    cdMovs(cid).forEach(function(m) { if (m.cargaId && !m.cancelado && m.id !== pxIgnorar) usadas[m.cargaId] = true; });
     var limite = new Date(Date.now() - 30 * 864e5).toISOString();
     var cargasFab = cargas.filter(function(c) { return c.status === 'concluida' && String(c.concluidoEm || '') >= limite && !usadas[c.id]; })
       .sort(function(a, b) { return String(b.concluidoEm || '').localeCompare(String(a.concluidoEm || '')); }).slice(0, 40);
@@ -34040,13 +34169,12 @@
     var t = CD_MOV[m.tipo] || { curto: m.tipo };
     var tit = t.curto + (m.tipo === 'cd-entrada' ? ' de ' + cdOrigemNome(m.origem) : m.tipo === 'cd-saida' ? ' para ' + (m.cliente || '—') + (m.cidade ? ' (' + m.cidade + ')' : '') : '');
     return '<div class="frete-item px-mov' + (m.cancelado ? ' cancelado' : '') + '"><div class="frete-top"><span class="px-mov-t"><b>' + escapeHtml(tit) + '</b> · ' + escapeHtml(formatDateBR(m.data)) + '</span>' +
-      (m.cancelado ? '<span class="chip-est">Cancelado</span>' : m.frete && pxFretePendente(m) ? '<span class="chip-est confirmar">frete sem valor</span>' : '') + '</div>' +
+      (pxChipMov(m) || (m.frete && pxFretePendente(m) ? '<span class="chip-est confirmar">frete sem valor</span>' : '')) + '</div>' +
       (cdMovResumo(m) ? '<div class="frete-sub">' + escapeHtml(cdMovResumo(m)) + '</div>' : '') +
       (cdPaletesTxt(m) ? '<div class="frete-sub">' + escapeHtml(cdPaletesTxt(m)) + '</div>' : '') +
       (m.frete ? '<div class="frete-sub">' + escapeHtml(pxFreteTxt(m.frete)) + '</div>' : '') +
       '<div class="frete-sub">' + escapeHtml([m.freteiro && m.freteiro.nome ? 'freteiro ' + m.freteiro.nome : '', m.placa ? 'placa ' + m.placa : '', m.nf ? 'NF ' + m.nf : '', m.cargaId ? 'carga da fábrica' : '', m.motivo, m.obs, 'por ' + (m.por || '—')].filter(Boolean).join(' · ')) + '</div>' +
-      (m.cancelado ? '<div class="frete-sub alerta">cancelado por ' + escapeHtml(m.canceladoPor || '—') + ': ' + escapeHtml(m.motivoCancel || '') + '</div>'
-        : ed ? '<div class="frete-acoes">' + (m.frete && pxFretePendente(m) ? '<button type="button" class="btn-text" data-px="frete-valor" data-id="' + escapeHtml(m.id) + '"><b>Informar o frete</b></button>' : '') + '<button type="button" class="btn-text danger" data-px="mov-cancelar" data-id="' + escapeHtml(m.id) + '">Cancelar lançamento</button></div>' : '') + '</div>';
+      pxMovRegistroHtml(m) + pxMovAcoesHtml(m, ed) + '</div>';
   }
   function cdLista(cid, filtro, n, vazio) {
     var l = cdMovs(cid).filter(filtro).sort(pxOrdemMov), ed = pxPodeEditar();
@@ -34207,7 +34335,7 @@
         its.forEach(function(i, idx) {
           var o = i.origem || m.origem || '';
           l.push([formatDateBR(m.data), t, o ? cdOrigemNome(o) : '', i.item ? cdNomeItem(o, i.item) : i.k ? (i.k === 'pal|cd' ? 'paletes no CD' : 'chapas no CD') : '', num(i.qtd), m.cliente, m.cidade, (m.freteiro && m.freteiro.nome) || '', m.placa, m.nf,
-            idx ? '' : num(p.saiu), idx ? '' : num(p.entrou), idx ? '' : num(c.saiu), idx ? '' : num(c.entrou), idx || !m.frete ? '' : num(m.frete.total), m.por, m.cancelado ? 'cancelado: ' + (m.motivoCancel || '') : ''].map(esc).join(';'));
+            idx ? '' : num(p.saiu), idx ? '' : num(p.entrou), idx ? '' : num(c.saiu), idx ? '' : num(c.entrou), idx || !m.frete ? '' : num(m.frete.total), m.por, m.cancelado ? (m.corrigidoPor ? 'corrigido' : 'cancelado') + ' por ' + (m.canceladoPor || '—') + ': ' + (m.motivoCancel || '') : m.corrige && m.corrige.id ? 'correção do lançamento de ' + formatDateBR(m.corrige.data || '') + ': ' + (m.corrige.motivo || '') : ''].map(esc).join(';'));
         });
       });
       nome = 'levissima-' + cid + '-lancamentos-' + todayIso() + '.csv';
@@ -34346,8 +34474,13 @@
     }
     else if (k === 'mov-cancelar') {
       var m = pxd.mov.find(function(x) { return x.id === b.dataset.id; });
-      if (m) pxPedirMotivo('Cancelar o lançamento', 'O lançamento deixa de contar nos saldos e fica registrado com o motivo.', 'Cancelar o lançamento', function(mo) { var d = pxSemId(m); d.cancelado = true; d.motivoCancel = mo; d.canceladoPor = quemSessao(); d.canceladoEm = new Date().toISOString(); return pxGravar('mov', m.id, d).then(function() { showToast('Lançamento cancelado.'); }); });
+      if (m && pxPodeMexerMov(m)) pxPedirMotivo('Cancelar o lançamento', 'O lançamento deixa de contar nos saldos e fica registrado com o motivo, quem cancelou e quando.', 'Cancelar o lançamento', function(mo) {
+        if (mo.length < 3) return gerErro('Escreva o motivo do cancelamento.');
+        var d = pxSemId(m); d.cancelado = true; d.motivoCancel = mo; d.canceladoPor = quemSessao(); d.canceladoPorRef = minhaRef(); d.canceladoEm = new Date().toISOString();
+        return pxGravar('mov', m.id, d).then(function() { showToast('Lançamento cancelado.'); });
+      });
     }
+    else if (k === 'mov-corrigir') { var mc = pxd.mov.find(function(x) { return x.id === b.dataset.id; }); if (mc) pxCorrigirMov(mc); }
   });
   document.getElementById('tab-prodexternas').addEventListener('change', function(e) {
     var id = e.target.id;
@@ -37312,6 +37445,13 @@
       var e3 = new Error('nivel'); e3.codigo = 'so_inclui'; return Promise.reject(e3);
     }
     function jaExiste(col, id) { return !!(cache[col] && cache[col][id] !== undefined); }
+    // marcas do perfil que valem mesmo com o acesso "só inclui" ou com a aba só para ver (o banco confere igual)
+    function marcaLibera(col, id, op) {
+      if (op === 'delete') return false;
+      if ((col === 'motoristas' || col === 'transportadoras') && podeCadMotoristas()) return true; // 0069
+      if (col === 'prodext-movs') { var o = cache[col] && cache[col][id]; return !!o && !o.cancelado && pxMarcaCorrige() && pxLancMeu(o); } // 0070: só cancelar o próprio lançamento
+      return false;
+    }
     // Compras (19/11/2026): assinar uma etapa da ordem (autorizar, cotar, aprovar, comprar, receber, conferir, confirmar a
     // entrega) é a assinatura de quem pode, não "alterar": vale também com a aba Compras "só inclui" (e com todas as abas
     // "só inclui"). Editar o pedido e cancelar continuam barrados; "só visualiza" também. O banco faz o mesmo (0058).
@@ -37382,7 +37522,7 @@
           });
         },
         set: function(dados, opts) {
-          var mpOk = mpEditaColecao(col);
+          var mpOk = mpEditaColecao(col) || marcaLibera(col, id, 'set');
           if (soInclui() && jaExiste(col, id) && !mpOk) return recusaSoInclui();
           var bn = mpOk ? null : barrarNivel(col, id, 'set'); if (bn) return bn;
           var sp = separar(dados);
@@ -37390,7 +37530,7 @@
             .then(function(novo) { aplicar(col, id, novo || {}); });
         },
         update: function(patch) {
-          var assina = ocSoAssinatura(col, patch) || ocDonoAltera(col, id, patch) || ocEtapaAltera(col, id, patch) || ocAutorizaAltera(col, id, patch) || chAlteraChamado(col, id) || qAprovAltera(col, id, patch) || tfAltera(col, id) || mpEditaColecao(col);
+          var assina = ocSoAssinatura(col, patch) || ocDonoAltera(col, id, patch) || ocEtapaAltera(col, id, patch) || ocAutorizaAltera(col, id, patch) || chAlteraChamado(col, id) || qAprovAltera(col, id, patch) || tfAltera(col, id) || mpEditaColecao(col) || marcaLibera(col, id, 'update');
           if (soInclui() && !assina) return recusaSoInclui();
           var bn = assina ? null : barrarNivel(col, id, 'update'); if (bn) return bn;
           return rpc('doc_atualizar', { p_colecao: col, p_id: id, p_dados: separar(patch).dados })
@@ -37450,7 +37590,7 @@
           delete: function(ref) { ops.push({ op: 'delete', colecao: ref._col, id: ref.id }); },
           commit: function() {
             if (!ops.length) return Promise.resolve();
-            var mpOk = function(o) { return mpEditaColecao(o.colecao) && (o.op !== 'delete' || o.colecao === 'fornecedores-laudos'); };
+            var mpOk = function(o) { return mpEditaColecao(o.colecao) && (o.op !== 'delete' || o.colecao === 'fornecedores-laudos') || marcaLibera(o.colecao, o.id, o.op); };
             if (soInclui() && ops.some(function(o) { return !mpOk(o) && (o.op !== 'set' || jaExiste(o.colecao, o.id)); })) return recusaSoInclui();
             for (var oi = 0; oi < ops.length; oi++) { if (mpOk(ops[oi])) continue; var bn = barrarNivel(ops[oi].colecao, ops[oi].id, ops[oi].op); if (bn) return bn; }
             return rpc('docs_lote', { p_ops: ops }).then(function(res) {
