@@ -37246,6 +37246,8 @@
   }
   function cnPodeComercial(m) { return !!(m && m.aprovaCliente); }
   function cnPodeFinanceiro(m) { return !!(m && (m.financeiro || m.area === 'Financeiro')); }
+  // o botão de aprovar aparece para quem aprova aquela etapa; senha mestre e acesso compartilhado: sempre (aprovam com a senha)
+  function cnVeBotao(permite) { if (!session) return false; if (session.role === 'admin') return true; var m = euDoAcesso(); return !m || permite(m); }
   function cnPendentesPara() {
     if (!session || session.role === 'representante') return [];
     var eu = meuMembro(), mestre = session.ref === 'mestre';
@@ -37269,8 +37271,8 @@
           '<div class="frete-sub">' + escapeHtml(cnResumo(c)) + '</div><div style="margin-top:4px">' + etapa('comercial', 'Comercial') + etapa('financeiro', 'Financeiro') + '</div>' +
           (aberto ? '<table class="resumo-table cn-ficha"><tbody>' + CN_CAMPOS.filter(function(f) { return c[f[0]]; }).map(function(f) { return '<tr><th scope="row">' + escapeHtml(f[1]) + '</th><td>' + escapeHtml(c[f[0]]) + '</td></tr>'; }).join('') + '</tbody></table>' : '') +
           '<div class="frete-acoes"><button class="btn-text" data-cn="ver" data-id="' + id + '">' + (aberto ? 'Esconder a ficha' : 'Ver a ficha completa') + '</button>' +
-          (!(c.comercial && c.comercial.ok) ? '<button class="btn-text" data-cn="ok-comercial" data-id="' + id + '">Aprovar (comercial)</button>' : '') +
-          (!(c.financeiro && c.financeiro.ok) ? '<button class="btn-text" data-cn="ok-financeiro" data-id="' + id + '">Aprovar (financeiro)</button>' : '') +
+          (!(c.comercial && c.comercial.ok) && cnVeBotao(cnPodeComercial) ? '<button class="btn-text" data-cn="ok-comercial" data-id="' + id + '">Aprovar (comercial)</button>' : '') +
+          (!(c.financeiro && c.financeiro.ok) && cnVeBotao(cnPodeFinanceiro) ? '<button class="btn-text" data-cn="ok-financeiro" data-id="' + id + '">Aprovar (financeiro)</button>' : '') +
           '<button class="btn-text danger" data-cn="reprovar" data-id="' + id + '">Reprovar</button></div></div>';
       }).join('');
   }
@@ -37282,8 +37284,10 @@
   function cnAprovar(id, etapa) {
     var c = clientesNovos.find(function(x) { return x.id === id; }); if (!c) return;
     var permite = etapa === 'comercial' ? cnPodeComercial : cnPodeFinanceiro, eu = meuMembro();
+    // 21/12/2026: quem está no app e tem a marca aprova direto, sem a senha de 4 números (identifica pelo usuário);
+    // senha mestre e acesso compartilhado continuam pedindo a senha de quem aprova
     openPinDialog({
-      titulo: etapa === 'comercial' ? 'Aprovar cliente (comercial)' : 'Aprovar cliente (financeiro)', permite: permite, eu: eu && permite(eu) ? eu : null,
+      direto: true, titulo: etapa === 'comercial' ? 'Aprovar cliente (comercial)' : 'Aprovar cliente (financeiro)', permite: permite, eu: eu && permite(eu) ? eu : null,
       funcaoTexto: etapa === 'comercial' ? 'aprova cliente novo da força de vendas' : 'é do financeiro',
       semCadastro: etapa === 'comercial' ? 'Ninguém com a marca "Aprova cliente novo da força de vendas" em Cadastros › Equipe.' : 'Ninguém do financeiro com senha de 4 números em Cadastros › Equipe.',
       hint: (etapa === 'comercial' ? 'Comercial: ' : 'Financeiro: ') + 'digite a sua senha de 4 números para aprovar ' + c.razao + '.',

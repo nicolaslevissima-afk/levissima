@@ -1,7 +1,8 @@
 /* LEVÍSSIMA · teste: clientes novos da força de vendas (21/12/2026).
  * Quem tem a marca "Aprova cliente novo da força de vendas" vê todos os cadastros em análise (aba Cargas e aviso no
- * Início) e aprova a etapa do comercial com a senha de 4 números; o financeiro aprova a dele; com as duas, o cliente
- * fica aprovado. Os textos falam "comercial" (não mais um nome de pessoa).
+ * Início) e aprova a etapa do comercial direto, identificado pelo usuário (sem a senha de 4 números, desde 21/12);
+ * o financeiro aprova a dele; com as duas, o cliente fica aprovado. Cada um só vê o botão da sua etapa; a senha
+ * mestre vê os dois e aprova com a senha de quem aprova. Os textos falam "comercial" (não um nome de pessoa).
  * Rodar: python3 ferramentas/construir.py && node testes/clientes-novos-e2e.js
  */
 'use strict';
@@ -35,8 +36,7 @@ fake.USUARIOS.push(
   }
   async function aprovar(pag, id, k, pin) {
     await pag.click('#cn-painel [data-cn="' + k + '"][data-id="' + id + '"]');
-    await pag.waitForSelector('#pin-input', { state: 'visible' });
-    await pag.fill('#pin-input', pin);
+    if (pin) { await pag.waitForSelector('#pin-input', { state: 'visible' }); await pag.fill('#pin-input', pin); }
     for (let i = 0; i < 30; i++) { await pag.waitForTimeout(150); const d = (amb.banco.b.docs.get('clientes-novos/' + id) || {}).data || {}; if ((d[k === 'ok-comercial' ? 'comercial' : 'financeiro'] || {}).ok) break; }
     await pag.waitForTimeout(400);
   }
@@ -48,18 +48,30 @@ fake.USUARIOS.push(
   const painel = await pag.textContent('#cn-painel');
   conf((await pag.$$('#cn-painel .frete-item')).length === 3 && /Mercado Exemplo 1/.test(painel) && /Mercado Exemplo 3/.test(painel), 'a aba Cargas mostra todos os cadastros em análise');
   conf(/Aprovar \(comercial\)/.test(painel) && !/Leonardo/.test(painel), 'o botão diz "Aprovar (comercial)", sem nome de pessoa');
-  await aprovar(pag, 'cn1', 'ok-comercial', '1234');
+  conf(!/Aprovar \(financeiro\)/.test(painel), 'o comercial não vê o botão do financeiro');
+  await aprovar(pag, 'cn1', 'ok-comercial', '');
+  conf(!(await pag.isVisible('#pin-input')), 'aprova sem pedir a senha de 4 números');
   const d1 = b.docs.get('clientes-novos/cn1').data;
-  conf(d1.comercial && d1.comercial.ok && d1.comercial.por === 'Ana' && d1.status === 'analise', 'aprovou a etapa do comercial com a senha de 4 números: ' + JSON.stringify(d1.comercial) + ' ' + (await pag.textContent('#pin-error').catch(() => '')));
+  conf(d1.comercial && d1.comercial.ok && d1.comercial.por === 'Ana' && d1.status === 'analise', 'aprovou a etapa do comercial, identificado pelo usuário: ' + JSON.stringify(d1.comercial) + ' ' + (await pag.textContent('#pin-error').catch(() => '')));
   conf(/Comercial: ok \(Ana\)/.test(await pag.textContent('#cn-painel')), 'o quadro mostra quem aprovou pelo comercial');
   await ctx.close();
 
   console.log('Financeiro:');
   ({ ctx, pag } = await entrar('teste-fin'));
   await pag.evaluate(() => document.querySelector('#admin-tabs [data-tab="cargas"]').click()); await pag.waitForTimeout(500);
-  await aprovar(pag, 'cn1', 'ok-financeiro', '5678');
+  conf(!/Aprovar \(comercial\)/.test(await pag.textContent('#cn-painel')), 'o financeiro não vê o botão do comercial');
+  await aprovar(pag, 'cn1', 'ok-financeiro', '');
   const d2 = b.docs.get('clientes-novos/cn1').data;
   conf(d2.status === 'aprovado' && d2.financeiro && d2.financeiro.ok, 'com o financeiro, o cliente fica aprovado');
+  await ctx.close();
+
+  console.log('Senha mestre:');
+  ({ ctx, pag } = await entrar('teste-nicolas'));
+  await pag.evaluate(() => document.querySelector('#admin-tabs [data-tab="cargas"]').click()); await pag.waitForTimeout(500);
+  const pm = await pag.textContent('#cn-painel');
+  conf(/Aprovar \(comercial\)/.test(pm) && /Aprovar \(financeiro\)/.test(pm), 'a senha mestre vê os dois botões');
+  await aprovar(pag, 'cn2', 'ok-comercial', '1234');
+  conf((b.docs.get('clientes-novos/cn2').data.comercial || {}).porId === 'com-t', 'na senha mestre, aprova com a senha de 4 números de quem aprova');
   await ctx.close();
 
   console.log('Representante:');
