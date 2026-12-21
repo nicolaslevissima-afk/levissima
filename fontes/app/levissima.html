@@ -37096,7 +37096,7 @@
   // - Líder de produção (cada um com a própria senha): vê só o Início e a Produção (lançar a produção hora a hora,
   //   ordens abertas só para ler, indicadores e metas). O lançamento leva a linha, o turno e a máquina.
   // - Máquinas de cada linha: a senha mestre cadastra em Produção › Indicadores (config "linhas-producao").
-  // - Força de vendas: o representante cadastra cliente novo (CNPJ e dados); fica em análise do Leonardo (marca
+  // - Força de vendas: o representante cadastra cliente novo (CNPJ e dados); fica em análise do comercial (marca
   //   "Aprova cliente novo da força de vendas") e do financeiro; aprovado pelos dois, o cliente fica liberado.
   // Linhas de produção (22/10/2026), como no formulário "Controle de Produtividade - Linha 2" que os líderes usavam:
   // cada linha tem os turnos (DESC 1, DESC 2, DESC 3…), os produtos que roda e as máquinas com contador. A máquina
@@ -37195,7 +37195,7 @@
     if (c.status === 'reprovado') return { cls: 'falta', txt: 'Reprovado' + (c.motivo ? ': ' + c.motivo : '') };
     if (c.status === 'aprovado') return { cls: 'pago', txt: 'Aprovado: pode lançar pedidos' };
     var f = [];
-    if (!(c.comercial && c.comercial.ok)) f.push('Leonardo');
+    if (!(c.comercial && c.comercial.ok)) f.push('o comercial');
     if (!(c.financeiro && c.financeiro.ok)) f.push('financeiro');
     return { cls: 'confirmar', txt: 'Em análise: falta ' + f.join(' e ') };
   }
@@ -37210,7 +37210,7 @@
   function abrirClienteNovo() {
     gerAbrir({
       titulo: 'Cliente novo', botao: 'Enviar para análise',
-      html: '<p class="hint">O cadastro vai para a análise do Leonardo e do financeiro. Depois de aprovado pelos dois, você já pode lançar pedidos para o cliente.</p>' +
+      html: '<p class="hint">O cadastro vai para a análise do comercial e do financeiro. Depois de aprovado pelos dois, você já pode lançar pedidos para o cliente.</p>' +
         CN_CAMPOS.map(function(c) {
           var area = c[0] === 'referencias' || c[0] === 'obs';
           return '<label>' + escapeHtml(c[1]) + (c[2] ? ' <span class="req">*</span>' : ' <span class="opt">(opcional)</span>') +
@@ -37230,7 +37230,7 @@
         if (clientesNovos.some(function(x) { return String(x.documento || '').replace(/\D/g, '') === dig && x.status !== 'reprovado'; })) return gerErro('Este CNPJ/CPF já foi enviado para análise.');
         var agora = new Date().toISOString();
         Object.assign(d, { status: 'analise', representanteRef: session.ref || minhaRef(), representanteNome: session.nome || '', criadoEm: agora });
-        return db.collection(CN_COL).doc().set(d).then(function() { showToast('Cliente enviado para análise do Leonardo e do financeiro.'); });
+        return db.collection(CN_COL).doc().set(d).then(function() { showToast('Cliente enviado para análise do comercial e do financeiro.'); });
       }
     });
   }
@@ -37261,15 +37261,15 @@
     el.classList.toggle('hidden', !analise.length);
     if (!analise.length) { el.innerHTML = ''; return; }
     el.innerHTML = '<div class="section-head"><h2 class="section-title">Clientes novos da força de vendas</h2><span class="count-chip">' + analise.length + '</span></div>' +
-      '<p class="hint">Análise do Leonardo (comercial) e do financeiro. Aprovado pelos dois, o representante já pode lançar pedidos.</p>' +
+      '<p class="hint">Análise do comercial (quem tem a marca "Aprova cliente novo da força de vendas") e do financeiro. Aprovado pelos dois, o representante já pode lançar pedidos.</p>' +
       analise.map(function(c) {
         var id = escapeHtml(c.id), s = cnStatus(c), aberto = cnUi.aberto === c.id;
         var etapa = function(k, nome) { var x = c[k]; return '<span class="chip-est ' + (x && x.ok ? 'pago' : 'confirmar') + '" style="margin-left:0;margin-right:6px">' + escapeHtml(nome + (x && x.ok ? ': ok (' + x.por + ')' : ': aguardando')) + '</span>'; };
         return '<div class="frete-item est-' + s.cls + '"><div class="frete-top"><span><b>' + escapeHtml(c.razao) + '</b> · ' + escapeHtml(c.representanteNome || '') + '</span><span class="frete-valor">' + escapeHtml(formatDateBR(isoLocal(c.criadoEm))) + '</span></div>' +
-          '<div class="frete-sub">' + escapeHtml(cnResumo(c)) + '</div><div style="margin-top:4px">' + etapa('comercial', 'Leonardo') + etapa('financeiro', 'Financeiro') + '</div>' +
+          '<div class="frete-sub">' + escapeHtml(cnResumo(c)) + '</div><div style="margin-top:4px">' + etapa('comercial', 'Comercial') + etapa('financeiro', 'Financeiro') + '</div>' +
           (aberto ? '<table class="resumo-table cn-ficha"><tbody>' + CN_CAMPOS.filter(function(f) { return c[f[0]]; }).map(function(f) { return '<tr><th scope="row">' + escapeHtml(f[1]) + '</th><td>' + escapeHtml(c[f[0]]) + '</td></tr>'; }).join('') + '</tbody></table>' : '') +
           '<div class="frete-acoes"><button class="btn-text" data-cn="ver" data-id="' + id + '">' + (aberto ? 'Esconder a ficha' : 'Ver a ficha completa') + '</button>' +
-          (!(c.comercial && c.comercial.ok) ? '<button class="btn-text" data-cn="ok-comercial" data-id="' + id + '">Aprovar (Leonardo)</button>' : '') +
+          (!(c.comercial && c.comercial.ok) ? '<button class="btn-text" data-cn="ok-comercial" data-id="' + id + '">Aprovar (comercial)</button>' : '') +
           (!(c.financeiro && c.financeiro.ok) ? '<button class="btn-text" data-cn="ok-financeiro" data-id="' + id + '">Aprovar (financeiro)</button>' : '') +
           '<button class="btn-text danger" data-cn="reprovar" data-id="' + id + '">Reprovar</button></div></div>';
       }).join('');
@@ -37283,10 +37283,10 @@
     var c = clientesNovos.find(function(x) { return x.id === id; }); if (!c) return;
     var permite = etapa === 'comercial' ? cnPodeComercial : cnPodeFinanceiro, eu = meuMembro();
     openPinDialog({
-      titulo: etapa === 'comercial' ? 'Aprovar cliente (Leonardo)' : 'Aprovar cliente (financeiro)', permite: permite, eu: eu && permite(eu) ? eu : null,
+      titulo: etapa === 'comercial' ? 'Aprovar cliente (comercial)' : 'Aprovar cliente (financeiro)', permite: permite, eu: eu && permite(eu) ? eu : null,
       funcaoTexto: etapa === 'comercial' ? 'aprova cliente novo da força de vendas' : 'é do financeiro',
       semCadastro: etapa === 'comercial' ? 'Ninguém com a marca "Aprova cliente novo da força de vendas" em Cadastros › Equipe.' : 'Ninguém do financeiro com senha de 4 números em Cadastros › Equipe.',
-      hint: (etapa === 'comercial' ? 'Leonardo: ' : 'Financeiro: ') + 'digite a sua senha de 4 números para aprovar ' + c.razao + '.',
+      hint: (etapa === 'comercial' ? 'Comercial: ' : 'Financeiro: ') + 'digite a sua senha de 4 números para aprovar ' + c.razao + '.',
       onOk: function(m) {
         var patch = {}, agora = new Date().toISOString(), outro = etapa === 'comercial' ? c.financeiro : c.comercial;
         if (outro && outro.ok && outro.porId === m.id) { showToast('A outra aprovação já é de ' + m.nome + ': esta precisa ser de outra pessoa.'); return; }

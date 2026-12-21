@@ -119,6 +119,8 @@ function criarBanco() {
       const novo = { dono: eu.ref, dados, atualizado_em: new Date().toISOString() }; b.prefs.set(eu.ref, novo);
       return { data: copia(novo) };
     },
+    // senha de 4 números das assinaturas: o teste preenche b.pins = { '1234': 'id-do-membro' }
+    pin_conferir: (p) => { const id = (b.pins || {})[String(p.p_pin || '')]; return { data: id ? { ok: true, membro: id } : { ok: false } }; },
     manut_so_chamado_0071: (p, eu) => ({ data: soChamado(eu) }),
     modulo_gravar: (p, eu) => {
       if (!modGrava(eu, p, true)) return erro('permissao');
