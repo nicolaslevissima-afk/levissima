@@ -6948,7 +6948,7 @@
   }
   function palavraPaletes(n) { return Number(n) === 1 ? ' palete' : ' paletes'; }
   // Código curto da carga (fim do identificador, que é a parte única — também no modo local).
-  function cargaCode(c) { return String(c.id || '').replace(/[^A-Za-z0-9]/g, '').slice(-8).toUpperCase() || '—'; }
+  function cargaCode(c) { if (c && c.pxMov) return 'FONTE'; return String(c.id || '').replace(/[^A-Za-z0-9]/g, '').slice(-8).toUpperCase() || '—'; }
   // Momento programado da carga: data + hora (sem hora, vale até o fim do dia).
   function cargaWhenTs(c) {
     var t = Date.parse((c.data || '1970-01-01') + 'T' + (c.hora || '23:59') + ':00');
@@ -12909,6 +12909,7 @@
     var adicional = partes.length > 1 ? adicionalFrete() : 0;
     var sugerido = maior ? arred2(maior.valor + adicional) : 0;
     var precisa = !partes.length || partes.some(function(p) { return p.confirmar; });
+    if (c.paletesEstimados || (c.pxMov && c.pxMov.cancelado)) precisa = true; // viagem da fonte sem os paletes informados
     var fc = c.freteCombinado && Number(c.freteCombinado.valor) > 0 ? c.freteCombinado : null;
     if (fc) { sugerido = arred2(fc.valor); precisa = true; } // carreta: o preço combinado na conclusão, confirmado depois
     var temValor = !!reg && reg.valor != null && reg.valor !== '' && !isNaN(Number(reg.valor));
@@ -12936,8 +12937,59 @@
   function mesmoMotorista(a, b) { return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase(); }
   function cargasDoMotorista(m) {
     return cargas.filter(function(c) { return c.status === 'concluida' && mesmoMotorista(c.motorista, m.nome); })
+      .concat(viagensFontes().filter(function(v) { return v.motoristaId ? v.motoristaId === m.id : mesmoMotorista(v.motorista, m.nome); }))
       .sort(function(a, b) { return String(b.data || '').localeCompare(String(a.data || '')) || String(b.concluidoEm || '').localeCompare(String(a.concluidoEm || '')); });
   }
+  // Viagens das fontes (pedido de 22/12/2026): a produção na fonte e a transferência para a nossa unidade lançadas em
+  // Produções externas com o motorista entram nos fretes como uma viagem da fonte até a nossa unidade, com o valor da
+  // tabela de fretes para a cidade da fonte (Atibaia: a linha ATIBAIA), pelo veículo do motorista, no mesmo fluxo das
+  // cargas (a confirmar, aprovação do valor editado, a pagar, pago). Lançamentos de antes de 01/12/2026 não entram (o
+  // frete deles foi acertado fora do app). Paletes não informados (os lançados antes): estimados pelos fardos e a viagem
+  // fica a confirmar. A correção do lançamento continua no mesmo frete (a chave é o lançamento original). Quem tem a aba
+  // Fretes lê esses lançamentos, e só eles (migração 0072).
+  var VIAGENS_FONTE_DESDE = '2026-12-01';
+  function pxChaveViagem(m) { return 'px-' + ((m.corrige && (m.corrige.raiz || m.corrige.id)) || m.id); }
+  function pxEhViagem(m) { return !!m && (m.tipo === 'producao' || m.tipo === 'transferencia') && !!m.freteiro && !!(m.freteiro.id || m.freteiro.nome); }
+  function pxCidadeFrete(fid) { var cfg = pxCfg(fid); return String(cfg.cidadeFrete || cfg.nome || '').replace(/^\s*fonte\s+/i, '').trim(); }
+  // paletes pelos fardos: cada produto da fonte pelo produto do cadastro (o ligado em Ajustes; senão, pelo tamanho e gás)
+  function pxProdutoCadastro(pp) {
+    if (!pp) return null;
+    var p = pp.produtoId ? findProduto(pp.produtoId) : null, k = pxTamGas(pp.nome);
+    if (!p && k) p = produtos.find(function(x) { return Number(x.unidadesPorPalete) > 0 && pxTamGas(x.nome) === k; }) || null;
+    return p;
+  }
+  function pxPaletesEstimados(itens, cfg) {
+    var n = 0;
+    (itens || []).forEach(function(i) {
+      if (String(i.item || '').slice(0, 2) !== 'p:') return;
+      var pp = cfg.produtos.find(function(x) { return x.id === String(i.item).slice(2); }), p = pxProdutoCadastro(pp), upp = p ? Number(p.unidadesPorPalete) || 0 : 0, q = Number(i.qtd) || 0;
+      if (upp > 0 && q > 0) n += Math.ceil(q / upp - 1e-9);
+    });
+    return n;
+  }
+  function viagemDaFonte(k, m) {
+    var mot = m.freteiro.id ? motoristas.find(function(x) { return x.id === m.freteiro.id; }) || null : null;
+    var cfg = pxCfg(m.fonteId), pal = Number(m.paletesViagem) || 0, est = !pal;
+    if (est) pal = pxPaletesEstimados(m.itens, cfg);
+    return {
+      id: k, pxMov: m, status: 'concluida', data: m.data || '', concluidoEm: m.em || '', fonteNome: cfg.nome,
+      motorista: mot ? mot.nome : m.freteiro.nome, motoristaId: mot ? mot.id : '', totalPaletes: pal, paletesEstimados: est,
+      clientes: [{ cliente: cfg.nome + ' → nossa unidade', destino: pxCidadeFrete(m.fonteId), itens: [] }]
+    };
+  }
+  function viagensFontes() {
+    if (typeof pxd === 'undefined' || !pxd.mov || !pxd.mov.length) return [];
+    var ativos = {}, cancelados = {};
+    pxd.mov.forEach(function(m) {
+      if (!pxEhViagem(m) || String(m.data || '') < VIAGENS_FONTE_DESDE) return;
+      var k = pxChaveViagem(m);
+      if (!m.cancelado) ativos[k] = m;
+      else if (fretesCargas[k] && fretesCargas[k].pagoEm) cancelados[k] = m; // já pago: continua aparecendo, com o aviso
+    });
+    Object.keys(cancelados).forEach(function(k) { if (!ativos[k]) ativos[k] = cancelados[k]; });
+    return Object.keys(ativos).map(function(k) { return viagemDaFonte(k, ativos[k]); });
+  }
+  function cargaDoFrete(id) { return cargas.find(function(x) { return x.id === id; }) || (/^px-/.test(String(id)) ? viagensFontes().find(function(v) { return v.id === id; }) : null) || null; }
   function resumoFretesMotorista(m) {
     var r = { apagar: 0, nApagar: 0, nConfirmar: 0, sugConfirmar: 0 };
     cargasDoMotorista(m).forEach(function(c) {
@@ -12998,10 +13050,11 @@
     renderMotoristaPage(false);
   }
   function salvarFrete(cargaId, patch) {
-    var c = cargas.find(function(x) { return x.id === cargaId; });
+    var c = cargaDoFrete(cargaId);
     var dados = Object.assign({}, fretesCargas[cargaId] || {}, {
       cargaId: cargaId, motorista: c ? c.motorista || '' : '', data: c ? c.data || '' : '', codigo: c ? cargaCode(c) : ''
     }, patch, { atualizadoEm: new Date().toISOString() });
+    if (c && c.pxMov) Object.assign(dados, { origem: 'prodext', pxMovId: c.pxMov.id, fonteId: c.pxMov.fonteId || '' });
     if (mode === 'db' && db) return db.collection('fretes').doc(cargaId).set(dados);
     fretesCargas[cargaId] = dados; salvarLocalFretes(); renderFretesTudo();
     return Promise.resolve();
@@ -13411,10 +13464,11 @@
       }
       if (!edita) acoes = '';
       return '<div class="frete-item est-' + f.estado + '">' +
-        '<div class="frete-top"><span><b>' + escapeHtml(formatDateBR(c.data)) + '</b> · carga ' + escapeHtml(cargaCode(c)) +
+        '<div class="frete-top"><span><b>' + escapeHtml(formatDateBR(c.data)) + '</b> · ' + (c.pxMov ? 'viagem da ' + escapeHtml(c.fonteNome) : 'carga ' + escapeHtml(cargaCode(c))) +
           '<span class="chip-est ' + f.estado + '">' + estadoFreteTexto(f.estado) + '</span></span>' +
           '<span class="frete-valor">' + fmtBRL(f.estado === 'confirmar' ? f.sugerido : f.valor) + '</span></div>' +
-        '<div class="frete-sub">' + escapeHtml(clientes || 'sem clientes') + ' · ' + fmtInt(f.paletes) + palavraPaletes(f.paletes) + (f.com175 ? ' (com palete de 175)' : '') + '</div>' +
+        '<div class="frete-sub">' + escapeHtml(clientes || 'sem clientes') + ' · ' + fmtInt(f.paletes) + palavraPaletes(f.paletes) + (f.com175 ? ' (com palete de 175)' : '') +
+          (c.pxMov ? escapeHtml((c.paletesEstimados ? ' (estimados pelos fardos: confira)' : '') + ' · ' + ((PX_MOV[c.pxMov.tipo] || {}).curto || 'lançamento') + ' lançada por ' + (c.pxMov.por || '—') + (c.pxMov.cancelado ? ' · o lançamento foi cancelado em Produções externas' : '')) : '') + '</div>' +
         '<div class="frete-sub">' + escapeHtml(info) + (f.reg && f.reg.obs ? ' · Obs.: ' + escapeHtml(f.reg.obs) : '') +
           (f.reg && f.reg.pagoEm ? ' · pago em ' + escapeHtml(formatDateTimeBR(f.reg.pagoEm)) : '') + '</div>' +
         (acoes ? '<div class="frete-acoes">' + acoes + '</div>' : '') + '</div>';
@@ -13448,7 +13502,7 @@
   }
 
   // ações da página do motorista
-  function freteDe(id) { var c = cargas.find(function(x) { return x.id === id; }); return c ? freteDaCarga(c) : null; }
+  function freteDe(id) { var c = cargaDoFrete(id); return c ? freteDaCarga(c) : null; }
   function aposSalvar(msg) { return function() { renderMotoristaPage(true); if (msg) showToast(msg); }; }
   function falhaSalvar(x) { console.error('frete', x); showToast('Não foi possível salvar agora. Tente novamente.'); }
   document.getElementById('mot-tabs').addEventListener('click', function(e) {
@@ -13542,7 +13596,7 @@
     return out;
   }
   function atualizarSugestaoFrete(usarNoCampo) {
-    var c = cargas.find(function(x) { return x.id === freteEdit.cargaId; });
+    var c = cargaDoFrete(freteEdit.cargaId);
     if (!c) return;
     var f = freteDaCarga(c, destinosDoFormulario());
     var el = document.getElementById('frete-sugestao');
@@ -13557,7 +13611,7 @@
   function avisoValorFrete(f) {
     var av = document.getElementById('frete-aviso-editado');
     if (!av || !freteEdit) return;
-    if (!f) { var c = cargas.find(function(x) { return x.id === freteEdit.cargaId; }); if (!c) return; f = freteDaCarga(c, destinosDoFormulario()); }
+    if (!f) { var c = cargaDoFrete(freteEdit.cargaId); if (!c) return; f = freteDaCarga(c, destinosDoFormulario()); }
     var v = numBR(document.getElementById('f-frete-valor').value);
     var ed = !isNaN(v) && freteValorEditado(f, v) && !(f.reg && f.reg.aprovacao === 'aprovado' && arred2(f.reg.valor) === arred2(v));
     av.textContent = ed ? (f.semTabela || !f.partes.length ? 'Sem valor na tabela: ' : 'Valor diferente da tabela (' + fmtBRL(f.sugerido) + '): ') + 'o lançamento fica salvo, mas o pagamento só depois da aprovação do Nicolas.' : '';
@@ -13566,7 +13620,7 @@
   function abrirFreteForm(cargaId) {
     if (telaPausadaReabre('frete-sheet-overlay')) return;
     if (!podeEditarFretes()) return;
-    var c = cargas.find(function(x) { return x.id === cargaId; });
+    var c = cargaDoFrete(cargaId);
     if (!c) return;
     var f = freteDaCarga(c), reg = f.reg || {};
     var porCliente = (c.clientes || []).map(function(cl, i) {
@@ -13575,7 +13629,7 @@
     });
     if (!porCliente.length) porCliente = [{ nome: 'Destino', destino: (reg.destinos && reg.destinos[0]) || '' }];
     freteEdit = { cargaId: cargaId };
-    document.getElementById('frete-sheet-title').textContent = 'Frete da carga ' + cargaCode(c);
+    document.getElementById('frete-sheet-title').textContent = c.pxMov ? 'Frete da viagem da ' + c.fonteNome : 'Frete da carga ' + cargaCode(c);
     document.getElementById('frete-carga-info').textContent = (c.motorista || '—') + ' · ' + formatDateBR(c.data) + ' · ' + fmtInt(c.totalPaletes) + palavraPaletes(c.totalPaletes) + (f.com175 ? ' (com palete de 175)' : '');
     document.getElementById('frete-destinos').innerHTML = porCliente.map(function(x, i) {
       return '<label>Destino — ' + escapeHtml(x.nome) + '<input type="text" list="fretes-destinos-list" data-i="' + i + '" value="' + escapeHtml(x.destino) + '" autocomplete="off" autocapitalize="characters" /></label>';
@@ -13601,7 +13655,7 @@
     var err = document.getElementById('frete-form-error');
     var valor = numBR(document.getElementById('f-frete-valor').value);
     if (isNaN(valor) || valor < 0) { err.textContent = 'Informe o valor do frete.'; err.classList.remove('hidden'); return; }
-    var c = cargas.find(function(x) { return x.id === freteEdit.cargaId; });
+    var c = cargaDoFrete(freteEdit.cargaId);
     if (!c) { fecharFreteForm(); return; }
     var f = freteDaCarga(c, destinosDoFormulario());
     var obs = document.getElementById('f-frete-obs').value.trim();
@@ -33005,7 +33059,7 @@
     Object.keys(PX_COL).forEach(function(k) {
       db.collection(PX_COL[k]).onSnapshot(function(snap) {
         pxd[k] = snap.docs.map(function(d) { return Object.assign({ id: d.id }, d.data()); });
-        if (session) { if (ui.tab === 'prodexternas') renderProdExt(); renderTabProdExtBadge(); if (ui.tab === 'inicio') renderInicio(); }
+        if (session) { if (ui.tab === 'prodexternas') renderProdExt(); renderTabProdExtBadge(); if (ui.tab === 'inicio') renderInicio(); if (k === 'mov' && podeVerFretes()) renderFretesTudo(); }
       }, function(err) { console.error(PX_COL[k], err); });
     });
   }
@@ -33336,12 +33390,17 @@
       if (v && m.frete.valorPalete != null) { v.value = String(m.frete.valorPalete); v.dataset.mexeu = '1'; }
       pxFreteAtualizar(m.frete.fonteId, Number(m.frete.paletes) || 0);
     }
+    if (m.tipo === 'producao' || m.tipo === 'transferencia') {
+      var pv = document.getElementById('pxm-pal-viagem');
+      if (pv && Number(m.paletesViagem) > 0) { pv.value = String(m.paletesViagem); pv.dataset.mexeu = '1'; }
+      pxViagemAtualizar(pxCfg(m.fonteId));
+    }
     if (faltou.length) gerErro('Confira os produtos: ' + faltou.length + (faltou.length === 1 ? ' item do lançamento original não está' : ' itens do lançamento original não estão') + ' na lista.');
   }
   function pxGravarCorrecao(id, dados) {
     var o = pxCorr.orig, mo = pxCorr.motivo, agora = new Date().toISOString(), quem = quemSessao(), ref = minhaRef();
     pxCorr.salvando = false;
-    var novo = Object.assign({}, dados, { corrige: { id: o.id, data: o.data || '', por: o.por || '', motivo: mo, em: agora } });
+    var novo = Object.assign({}, dados, { corrige: { id: o.id, raiz: (o.corrige && (o.corrige.raiz || o.corrige.id)) || o.id, data: o.data || '', por: o.por || '', motivo: mo, em: agora } });
     var velho = Object.assign(pxSemId(o), { cancelado: true, motivoCancel: mo, canceladoPor: quem, canceladoPorRef: ref, canceladoEm: agora, corrigidoPor: id });
     if (mode === 'db' && db) {
       var bt = db.batch();
@@ -33357,7 +33416,7 @@
     return '<div class="frete-item px-mov' + (m.cancelado ? ' cancelado' : '') + '"><div class="frete-top"><span class="px-mov-t"><b>' + escapeHtml(t.curto) + '</b>' + escapeHtml(local) + ' · ' + escapeHtml(formatDateBR(m.data)) + '</span>' + (pxChipMov(m) || (m.frete && pxFretePendente(m) ? '<span class="chip-est confirmar">frete sem valor</span>' : '')) + '</div>' +
       '<div class="frete-sub">' + escapeHtml(pxMovResumo(m, cfg) || '—') + '</div>' +
       (consumo ? '<div class="frete-sub">insumos usados: ' + escapeHtml(consumo) + '</div>' : '') +
-      (m.frete || m.freteiro ? '<div class="frete-sub">' + escapeHtml([m.freteiro && m.freteiro.nome ? 'freteiro ' + m.freteiro.nome : '', m.placa ? 'placa ' + m.placa : '', m.frete ? pxFreteTxt(m.frete) : ''].filter(Boolean).join(' · ')) + '</div>' : '') +
+      (m.frete || m.freteiro ? '<div class="frete-sub">' + escapeHtml([m.freteiro && m.freteiro.nome ? (pxEhViagem(m) ? 'motorista ' : 'freteiro ') + m.freteiro.nome + (pxEhViagem(m) && !m.freteiro.id ? ' (fora do cadastro)' : '') : '', m.placa ? 'placa ' + m.placa : '', Number(m.paletesViagem) > 0 ? m.paletesViagem + palavraPaletes(m.paletesViagem) + ' na viagem' : '', m.frete ? pxFreteTxt(m.frete) : ''].filter(Boolean).join(' · ')) + '</div>' : '') +
       '<div class="frete-sub">' + escapeHtml([m.nf ? 'NF/romaneio ' + m.nf : '', m.lote ? 'lote ' + m.lote : '', m.destino, m.motivo, m.obs, 'por ' + (m.por || '—')].filter(Boolean).join(' · ')) + '</div>' +
       pxMovRegistroHtml(m) + pxMovAcoesHtml(m, ed) + '</div>';
   }
@@ -33416,7 +33475,7 @@
   function pxAbrirMov(tipo) {
     var fid = pxUi.fonte, cfg = pxCfg(fid), t = PX_MOV[tipo], s = pxSaldos(fid);
     var itens = t.itens === 'p' ? pxAtivos(cfg.produtos).map(function(p) { return { item: 'p:' + p.id, nome: p.nome, un: p.unidade || 'fardos' }; }) : pxAtivos(cfg.insumos).map(function(i) { return { item: 'i:' + i.id, nome: i.nome, un: i.unidade || 'un' }; });
-    var temLocal = tipo === 'saida' || tipo === 'perda' || tipo === 'contagem', contagem = /contagem/.test(tipo);
+    var temLocal = tipo === 'saida' || tipo === 'perda' || tipo === 'contagem', contagem = /contagem/.test(tipo), viagem = tipo === 'producao' || tipo === 'transferencia';
     var linhas = function(local) {
       return itens.map(function(x) {
         var sf = pxS(s, x.item, 'fonte'), su = pxS(s, x.item, 'unidade');
@@ -33433,6 +33492,7 @@
       '<h3 class="q-plano-t">' + (contagem ? 'Contado' : t.itens === 'p' ? 'Quantidade (fardos)' : 'Quantidade') + '</h3><div id="pxm-itens">' + linhas('fonte') + '</div>' +
       (tipo === 'producao' ? '<h3 class="q-plano-t">Insumos usados <span class="opt">(descontam do saldo na fonte)</span></h3><div id="pxm-cons"></div>' : '') +
       (tipo === 'saida' ? '<label>Destino <span class="opt">(cliente, carga)</span><input type="text" id="pxm-destino" maxlength="100" autocomplete="off" /></label>' + pxSaidaFreteHtml(fid) : '') +
+      (viagem ? pxViagemHtml() : '') +
       (tipo === 'perda' || tipo === 'consumo' ? '<label>Motivo <span class="req">*</span><input type="text" id="pxm-motivo" maxlength="150" autocomplete="off" /></label>' : '') +
       '<label>Observações <span class="opt">(opcional)</span><input type="text" id="pxm-obs" maxlength="200" autocomplete="off" /></label>';
     var renderCons = function() {
@@ -33456,12 +33516,15 @@
       depois: function() { renderCons(); if (tipo === 'saida') pxFreteAtualizar(fid, 0); },
       input: function(el) {
         if (tipo === 'producao' && el.classList.contains('pxm-q')) renderCons();
+        if (viagem && el.id === 'pxm-pal-viagem') el.dataset.mexeu = '1';
+        if (viagem && el.classList.contains('pxm-q')) pxViagemAtualizar(cfg);
         if (tipo === 'saida' && (el.id === 'pxf-cidade' || el.id === 'pxf-valor' || el.id === 'pxm-paletes')) { if (el.id === 'pxf-valor') el.dataset.mexeu = '1'; pxFreteAtualizar(fid, cdLerInt('pxm-paletes')); }
       },
       change: function(el) {
         if (el.id === 'pxm-local' && contagem) document.getElementById('pxm-itens').innerHTML = linhas(el.value);
         if (el.id === 'pxm-local' && tipo === 'saida') { var fb = document.getElementById('pxm-frete-box'); if (fb) fb.classList.toggle('hidden', el.value !== 'fonte'); }
-        if (tipo === 'saida') cdFreteiroTrocou('pxm', el);
+        if (tipo === 'saida' || viagem) cdFreteiroTrocou('pxm', el);
+        if (viagem && el.id === 'pxm-fr') pxViagemAtualizar(cfg);
       },
       salvar: function() {
         var data = gerVal('pxm-data'), local = temLocal ? gerVal('pxm-local') : (t.itens === 'i' ? 'fonte' : ''), efeitos = [], lidos = [], erro = '';
@@ -33501,10 +33564,11 @@
           consumo.push({ item: inp.dataset.item, qtd: arred3(q) });
           efeitos.push({ item: inp.dataset.item, local: 'fonte', qtd: -arred3(q) });
         });
-        var fx = tipo === 'saida' && local === 'fonte' ? pxSaidaFreteLer(fid) : {};
+        var fx = tipo === 'saida' && local === 'fonte' ? pxSaidaFreteLer(fid) : viagem ? pxViagemLer() : {};
         if (fx.erro) return gerErro(fx.erro);
         var dados = { fonteId: fid, tipo: tipo, data: data, local: local, itens: lidos, consumo: consumo, efeitos: efeitos, nf: gerVal('pxm-nf'), lote: gerVal('pxm-lote'), destino: gerVal('pxm-destino'), motivo: gerVal('pxm-motivo'), obs: gerVal('pxm-obs'), por: quemSessao(), porRef: minhaRef(), em: new Date().toISOString() };
         if (fx.freteiro) dados.freteiro = fx.freteiro;
+        if (fx.freteiro && viagem) dados.paletesViagem = fx.paletes;
         if (fx.placa) dados.placa = fx.placa;
         if (fx.frete) dados.frete = fx.frete;
         return pxGravar('mov', 'pm' + uid(), dados).then(function() {
@@ -33708,7 +33772,7 @@
       (m.itens || []).concat((m.consumo || []).map(function(c) { return Object.assign({ consumo: true }, c); })).forEach(function(i, idx) {
         var fr = idx ? null : m.frete;
         l.push([cfg.nome, formatDateBR(m.data), i.consumo ? t + ' (insumo usado)' : t, pxNomeItem(cfg, i.item), num(i.qtd), pxUnItem(cfg, i.item), m.local === 'unidade' ? 'nossa unidade' : m.local === 'fonte' ? 'fonte' : m.tipo === 'transferencia' ? 'fonte → unidade' : '', m.nf, m.lote, m.destino || m.motivo,
-          idx ? '' : (m.freteiro && m.freteiro.nome) || '', fr ? fr.cidade : '', fr ? num(fr.paletes) : '', fr ? num(fr.valorPalete) : '', fr ? (pxFretePendente(m) ? 'sem valor' : num(fr.total)) : '', m.por, m.cancelado ? (m.corrigidoPor ? 'corrigido' : 'cancelado') + ' por ' + (m.canceladoPor || '—') + ': ' + (m.motivoCancel || '') : m.corrige && m.corrige.id ? 'correção do lançamento de ' + formatDateBR(m.corrige.data || '') + ': ' + (m.corrige.motivo || '') : ''].map(esc).join(';'));
+          idx ? '' : (m.freteiro && m.freteiro.nome) || '', fr ? fr.cidade : '', fr ? num(fr.paletes) : idx ? '' : num(m.paletesViagem), fr ? num(fr.valorPalete) : '', fr ? (pxFretePendente(m) ? 'sem valor' : num(fr.total)) : '', m.por, m.cancelado ? (m.corrigidoPor ? 'corrigido' : 'cancelado') + ' por ' + (m.canceladoPor || '—') + ': ' + (m.motivoCancel || '') : m.corrige && m.corrige.id ? 'correção do lançamento de ' + formatDateBR(m.corrige.data || '') + ': ' + (m.corrige.motivo || '') : ''].map(esc).join(';'));
       });
     });
     triggerDownload(new Blob(['﻿' + l.join('\r\n')], { type: 'text/csv;charset=utf-8' }), 'levissima-producao-externa-' + fid + '-' + todayIso() + '.csv');
@@ -34434,6 +34498,35 @@
     return bloco(mes, 'Fretes deste mês') + bloco(mesAnt, 'Fretes do mês passado');
   }
   // saída da fonte com frete (fonte → cidade do cliente)
+  // produção na fonte e transferência para a nossa unidade (22/12/2026): o motorista da viagem e os paletes; com o
+  // motorista do cadastro, o frete entra na aba Fretes (viagensFontes)
+  function pxViagemHtml() {
+    return '<div id="pxm-viagem-box"><h3 class="q-plano-t">Viagem até a nossa unidade <span class="opt">(com o motorista, o frete entra na aba Fretes)</span></h3>' +
+      cdFreteiroCampos('pxm', null, true).replace('Freteiro <span class="opt">(se tiver)</span>', 'Motorista <span class="opt">(se veio de caminhão)</span>').replace('>sem freteiro<', '>sem motorista<').replace('Nome do freteiro', 'Nome do motorista') +
+      '<label>Paletes na viagem <span class="opt">(calculado pelos fardos: confira)</span><input type="number" id="pxm-pal-viagem" min="0" step="1" inputmode="numeric" placeholder="0" /></label>' +
+      '<p class="field-hint" id="pxm-viagem-hint"></p></div>';
+  }
+  function pxViagemItens() {
+    var l = [];
+    document.querySelectorAll('#pxm-itens .pxm-q').forEach(function(inp) { var q = numCampo(inp.value); if (q && q > 0) l.push({ item: inp.dataset.item, qtd: q }); });
+    return l;
+  }
+  function pxViagemAtualizar(cfg) {
+    var pal = document.getElementById('pxm-pal-viagem'), h = document.getElementById('pxm-viagem-hint');
+    if (pal && pal.dataset.mexeu !== '1') { var n = pxPaletesEstimados(pxViagemItens(), cfg); pal.value = n ? String(n) : ''; }
+    if (!h) return;
+    var v = gerVal('pxm-fr');
+    h.className = 'field-hint' + (v === '_outro' ? ' warn' : '');
+    h.textContent = v === '_outro' ? 'Motorista fora do cadastro: o frete não entra na aba Fretes. Para entrar, cadastre o motorista (Cargas › Motoristas e transportadoras) e escolha ele aqui.'
+      : v ? 'O frete entra na aba Fretes pela tabela de fretes (' + pxCidadeFrete(cfg.id) + '), pelo veículo do motorista.' : '';
+  }
+  function pxViagemLer() {
+    var fr = cdLerFreteiro('pxm'), pal = cdLerInt('pxm-pal-viagem');
+    if (gerVal('pxm-fr') === '_outro' && !fr) return { erro: 'Escreva o nome do motorista.' };
+    if (!fr) return {};
+    if (!(pal > 0) || Math.round(pal) !== pal) return { erro: 'Informe quantos paletes vieram na viagem (número inteiro).' };
+    return { freteiro: fr, paletes: pal, placa: gerVal('pxm-placa').toUpperCase() };
+  }
   function pxSaidaFreteHtml(fid) {
     return '<div id="pxm-frete-box"><h3 class="q-plano-t">Frete saindo da fonte <span class="opt">(cidade em branco: frete que não é nosso)</span></h3>' +
       cdFreteiroCampos('pxm', null, true) +
