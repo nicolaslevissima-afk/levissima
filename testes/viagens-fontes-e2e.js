@@ -3,6 +3,7 @@
  * os paletes da viagem (calculados pelos fardos). A viagem entra nos fretes do motorista (aba Fretes), com o valor da
  * tabela de fretes para a cidade da fonte, no mesmo fluxo das cargas (a confirmar, a pagar, pago). Lançamentos de antes
  * de 01/12/2026 não entram; os sem paletes informados ficam a confirmar; a correção continua no mesmo frete.
+ * Quem tem a marca "Cadastra motoristas e transportadoras" tem o atalho "+ Novo motorista" no lançamento.
  * Rodar: python3 ferramentas/construir.py && node testes/viagens-fontes-e2e.js
  */
 'use strict';
@@ -12,7 +13,8 @@ function conf(c, m) { if (c) { ok++; console.log('  ✓ ' + m); } else { falhou+
 function doc(b, col, id, data) { b.docs.set(col + '/' + id, { colecao: col, id, data }); }
 fake.USUARIOS.push(
   { senha: 'teste-pxv', papel: 'equipe', nome: 'Lança Viagem', ref: 'escritorio:pxv-t', modulos: ['abas', 'aba:cargas', 'ver:cargas'], so_inclui: true },
-  { senha: 'teste-fin', papel: 'equipe', nome: 'Fin Teste', ref: 'escritorio:fin-t', modulos: ['abas', 'aba:fretes'] }
+  { senha: 'teste-fin', papel: 'equipe', nome: 'Fin Teste', ref: 'escritorio:fin-t', modulos: ['abas', 'aba:fretes'] },
+  { senha: 'teste-pxs', papel: 'equipe', nome: 'Lança Sem', ref: 'escritorio:pxs-t', modulos: ['abas', 'aba:cargas', 'ver:cargas'], so_inclui: true }
 );
 
 (async () => {
@@ -20,7 +22,8 @@ fake.USUARIOS.push(
   const b = amb.banco.b;
   const agora = Date.now();
   const dia = (n) => new Date(agora - n * 864e5 - 3 * 3600e3).toISOString().slice(0, 10);
-  doc(b, 'equipe', 'pxv-t', { nome: 'Lança Viagem', temPin: true, veProdExternas: true, pxCorrigeLanc: true });
+  doc(b, 'equipe', 'pxv-t', { nome: 'Lança Viagem', temPin: true, veProdExternas: true, pxCorrigeLanc: true, cadastraMotoristas: true });
+  doc(b, 'equipe', 'pxs-t', { nome: 'Lança Sem', temPin: true, veProdExternas: true });
   doc(b, 'equipe', 'fin-t', { nome: 'Fin Teste', temPin: true });
   doc(b, 'motoristas', 'm1', { nome: 'Motorista Um', veiculoTipo: 'truck', capacidadePaletes: 16 });
   doc(b, 'motoristas', 'm2', { nome: 'Motorista Dois', veiculoTipo: 'truck', capacidadePaletes: 18 });
@@ -98,7 +101,25 @@ fake.USUARIOS.push(
   await pag.click('#btn-ger-submit'); await pag.waitForTimeout(900);
   const t1 = movs().find((m) => m.tipo === 'transferencia');
   conf(t1 && !t1.freteiro && !t1.paletesViagem, 'sem motorista: salva como antes (sem frete)');
+  // "+ Novo motorista": cadastra por cima do lançamento e já fica escolhido
+  await area('estoque');
+  await clicar(pag, '[data-px="mov"][data-tipo="producao"]'); await pag.waitForTimeout(300);
+  conf(await pag.isVisible('[data-ger="px-mot-novo"]'), 'com a marca: o lançamento tem "+ Novo motorista"');
+  await pag.click('[data-ger="px-mot-novo"]'); await pag.waitForTimeout(300);
+  const naFrente = await pag.evaluate(() => { const r = document.getElementById('f-driver-nome').getBoundingClientRect(); const el = document.elementFromPoint(r.left + 10, r.top + r.height / 2); return !!el && !!el.closest('#driver-sheet-overlay'); });
+  conf(naFrente, 'o cadastro do motorista abre por cima do lançamento');
+  await pag.fill('#f-driver-nome', 'Motorista Três');
+  await pag.selectOption('#f-driver-veiculo', 'truck').catch(() => {});
+  await pag.click('#driver-form button[type="submit"]'); await pag.waitForTimeout(900);
+  const m3 = Array.from(b.docs.values()).find((d) => d.colecao === 'motoristas' && d.data.nome === 'Motorista Três');
+  const esc = await pag.evaluate(() => { const s = document.getElementById('pxm-fr'); return { v: s.value, t: s.options[s.selectedIndex].textContent, aberto: !document.getElementById('ger-sheet-overlay').classList.contains('hidden') }; });
+  conf(m3 && esc.v === m3.id && /Motorista Três/.test(esc.t) && esc.aberto, 'motorista cadastrado e já escolhido no lançamento: ' + JSON.stringify(esc));
+  await digitar(pag, '.pxm-q[data-item="p:1500-natural"]', '224');
+  await pag.click('#btn-ger-submit'); await pag.waitForTimeout(900);
+  const n3 = movs().find((m) => m.freteiro && m.freteiro.nome === 'Motorista Três');
+  conf(n3 && m3 && n3.freteiro.id === m3.id && n3.paletesViagem === 2, 'o lançamento grava o motorista novo (2 paletes)');
   // saída e perda: sem o bloco da viagem
+  await area('estoque');
   await clicar(pag, '[data-px="mov"][data-tipo="perda"]'); await pag.waitForTimeout(300);
   conf(!(await tem(pag, '#pxm-viagem-box')), 'perda: sem o bloco da viagem');
   await pag.evaluate(() => { const x = document.querySelector('#ger-sheet-overlay [data-action="ger-fechar"], #btn-ger-cancelar'); if (x) x.click(); });
@@ -113,6 +134,14 @@ fake.USUARIOS.push(
   await pag.click('#btn-ger-submit'); await pag.waitForTimeout(900);
   const c1 = movs().find((m) => m.corrige && m.corrige.id === 'e1');
   conf(c1 && c1.corrige.raiz === 'e1' && c1.paletesViagem === 15 && c1.freteiro.id === 'm1' && mov('e1').cancelado === true, 'correção gravada (raiz = o original, 15 paletes)');
+  await ctx.close();
+
+  // sem a marca: sem o atalho
+  ({ ctx, pag } = await entrar('teste-pxs', 'prodexternas'));
+  await clicar(pag, '[data-px="fonte"][data-f="atibaia"]'); await pag.waitForTimeout(250);
+  await clicar(pag, '[data-px="area"][data-f="estoque"]'); await pag.waitForTimeout(250);
+  await clicar(pag, '[data-px="mov"][data-tipo="producao"]'); await pag.waitForTimeout(300);
+  conf(await tem(pag, '#pxm-fr') && !(await tem(pag, '[data-ger="px-mot-novo"]')), 'sem a marca: escolhe o motorista, mas sem "+ Novo motorista"');
   await ctx.close();
 
   // ---------- aba Fretes (quem não vê Produções externas) ----------
