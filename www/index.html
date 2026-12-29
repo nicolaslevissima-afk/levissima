@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="levissima-versao" content="3d245cbdf309" />
+<meta name="levissima-versao" content="b7ae5168780d" />
 <meta name="color-scheme" content="light dark" />
 <title>LEVÍSSIMA</title>
 <meta name="description" content="Cargas e entregas, manutenção, checklist de empilhadeiras, uniformes e EPI e estoque de garrafões da Levíssima" />
@@ -3581,6 +3581,7 @@
       <div class="pedido-resumo" id="cg-totais"></div>
       <div class="estoque-falta-box hidden" id="cg-totais-estoque" role="alert"></div>
 
+      <label id="cg-fv-motivo-wrap" class="hidden">Motivo da edição do pedido <span class="req">*</span><textarea id="cg-fv-motivo" rows="2" maxlength="300" placeholder="Ex.: cliente pediu mais 2 paletes"></textarea><span class="field-hint">Pedido da força de vendas: a edição fica registrada com o motivo; os oks que o pedido já tem continuam.</span></label>
       <p class="form-error hidden" id="carga-form-error"></p>
       <div class="sheet-actions">
         <button type="button" class="btn btn-secondary" id="btn-carga-cancel">Cancelar</button>
@@ -3745,6 +3746,7 @@
       <label class="check"><input type="checkbox" id="f-equipe-px-corrige" /> Produções externas: <b>corrige e cancela</b> os lançamentos que fez <span class="opt">(fontes e CD, sempre com o motivo escrito)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-mp-forn" /> Matéria-prima: <b>edita Fornecedores</b> <span class="opt">(inclui e altera, mesmo com a aba Matéria-prima “só visualiza” ou “só inclui”)</span></label>
       <div class="f-equipe-cm-box"><span class="f-equipe-cm-t">Nas <b>cargas</b>, só estas marcas <span class="opt">(nada marcado: todas)</span></span><div id="f-equipe-cmarcas" class="f-equipe-cm-lista"></div></div>
+      <label class="check"><input type="checkbox" id="f-equipe-fv-edita" /> Força de vendas: <b>edita e exclui</b> clientes novos e pedidos <span class="opt">(sempre com o motivo; vale mesmo com a aba Cargas “só inclui” ou “só visualiza”)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-cad-mot" /> Cadastra <b>motoristas e transportadoras</b> <span class="opt">(na aba Cargas: inclui e edita; excluir e a senha do motorista ficam com a senha mestre)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-carrega-inv" /> Carrega o <b>inventário geral</b> <span class="opt">(PDF ou Excel do inventário: substitui o saldo dos produtos acabados e dos insumos)</span></label>
       <label class="check"><input type="checkbox" id="f-equipe-mp-laudos" /> Matéria-prima: <b>edita Laudos</b> <span class="opt">(inclui, corrige e exclui, mesmo com a aba Matéria-prima “só visualiza” ou “só inclui”)</span></label>
@@ -7995,7 +7997,7 @@
     if (action === 'fat-ok') { darOkFaturamento(id); return; }
     if (action === 'aceite-registrar') { closeCargaDetail(); aceiteRegistrarEscritorio(id); return; }
     if (action === 'fat-desfazer') { desfazerOkFaturamento(id); return; }
-    if (action === 'delete-carga') { ui.confirmDeleteCarga = id; renderCargaDetail(); return; }
+    if (action === 'delete-carga') { if (pedidoRep(c) && fvMarca() && c.status !== 'concluida') { closeCargaDetail(); fvExcluirPedido(c); return; } ui.confirmDeleteCarga = id; renderCargaDetail(); return; }
     if (action === 'confirm-delete-carga') { closeCargaDetail(); deleteCargaById(id); return; }
     if (action === 'pager-edit') {
       ui.editingPager = id;
@@ -10623,6 +10625,8 @@
     var st = editorStateFromCarga(prefillCarga);
     cgEditor.setState(st.clientes.length ? st.clientes : [newCgCliente()], st.extras);
     document.getElementById('carga-form-error').classList.add('hidden');
+    toggleHidden('cg-fv-motivo-wrap', !(editingCargaId && !rep && pedidoRep(prefillCarga) && fvMarca()));
+    document.getElementById('cg-fv-motivo').value = '';
     setNfStatus('');
     document.getElementById('cg-voz-painel').classList.add('hidden'); document.getElementById('cg-voz-texto').value = ''; document.getElementById('cg-voz-status').textContent = '';
     document.getElementById('carga-sheet-overlay').classList.remove('hidden');
@@ -10667,6 +10671,9 @@
       if (!err) err = faltaMotivoTroca(clientesOut) || null;
       if (!err) err = cargaMarcasErro(clientesOut, editingCargaId);
     }
+    var fvMot = !!editingCargaId && !rep && fvMarca() && pedidoRep(cargas.find(function(c) { return c.id === editingCargaId; }));
+    var fvMotivo = fvMot ? document.getElementById('cg-fv-motivo').value.trim() : '';
+    if (!err && fvMot && fvMotivo.length < 3) err = 'Escreva o motivo da edição do pedido da força de vendas.';
     if (err) { errEl.textContent = err; errEl.classList.remove('hidden'); return; }
     errEl.classList.add('hidden');
 
@@ -10692,9 +10699,15 @@
         status: 'aberta', financeiroOk: false, logisticaOk: false
       });
     }
+    if (fvMot) {
+      var euFv = meuMembro();
+      rec.edicoesFv = (base.edicoesFv || []).concat([{ em: new Date().toISOString(), por: quemSessao(), porId: euFv ? euFv.id : '', porRef: session.ref || '', motivo: fvMotivo }]);
+      fvLiberar(editingCargaId);
+    }
     var editingId = editingCargaId;
     closeCargaForm();
     addOrUpdateCarga(rec, editingId).then(function() {
+      if (fvMot) showToast('Pedido atualizado; a edição ficou registrada com o motivo.');
       if (rep) showToast(editingId ? 'Pedido atualizado.' : 'Pedido enviado. Agora aguarda o ok do financeiro e da logística.');
     }).catch(function(e) { console.error('save carga error', e); if (rep) showToast('Não foi possível enviar o pedido agora. Tente de novo.'); });
   });
@@ -13833,6 +13846,15 @@
   var representanteDocs = [];  // documentos e contratos (arquivos no Storage privado, pasta representantes/<id>)
   var TIPOS_DOC_REP = ['Contrato de representação', 'Aditivo de contrato', 'RG / CNH', 'CPF / CNPJ', 'Comprovante de endereço', 'Registro no CORE', 'Outro'];
   function pedidoRep(c) { return !!c && c.origem === 'representante'; }
+  // Força de vendas (29/12/2026, pedido para a Priscilla e a Maressa): com a marca "Força de vendas: edita e exclui"
+  // (Cadastros › Equipe), a pessoa edita e exclui os clientes novos em análise e os pedidos dos representantes, sempre
+  // com o motivo (fica registrado: no cliente novo, no próprio cadastro; no pedido, nas edições e na lixeira), mesmo com
+  // a aba Cargas "só inclui" ou "só visualiza". As aprovações continuam valendo depois de uma edição. As aprovações
+  // (clientes novos: comercial, financeiro e reprovar; pedidos: ok do financeiro e da logística) também valem com a aba
+  // Cargas "só inclui" ou "só visualiza": são a assinatura de quem aprova (fvAssina no banco do app).
+  function fvMarca() { if (!session || session.role !== 'equipe' || mode !== 'db') return false; var m = meuMembro(); return !!(m && m.fvEditaExclui); }
+  var fvLibera = null; // { id, ate }: a gravação da edição/exclusão com motivo que a marca libera
+  function fvLiberar(id) { fvLibera = { id: id, ate: Date.now() + 20000 }; }
   function liberadaCarga(c) { return !pedidoRep(c) || (!!c.financeiroOk && !!c.logisticaOk); }
   function faltaOkTexto(c) {
     if (!pedidoRep(c)) return '';
@@ -13900,7 +13922,23 @@
         : row('Financeiro', 'aguardando ok' + (veBotaoFuncao('financeiro') ? '<button type="button" class="btn-text" data-action="fin-ok" data-id="' + id + '">Dar ok</button>' : ''), 'ask')) +
       (c.logisticaOk
         ? row('Logística', escapeHtml('ok de ' + (nomePessoa(c.logisticaPor) || '—') + (c.logisticaEm ? ' em ' + formatDateTimeBR(c.logisticaEm) : '')) + (veBotaoFuncao('logistica') ? '<button type="button" class="btn-text" data-action="log-desfazer" data-id="' + id + '">Desfazer</button>' : ''), 'ok')
-        : row('Logística', 'aguardando ok' + (veBotaoFuncao('logistica') ? '<button type="button" class="btn-text" data-action="log-ok" data-id="' + id + '">Dar ok</button>' : ''), 'ask'));
+        : row('Logística', 'aguardando ok' + (veBotaoFuncao('logistica') ? '<button type="button" class="btn-text" data-action="log-ok" data-id="' + id + '">Dar ok</button>' : ''), 'ask')) +
+      (c.edicoesFv || []).map(function(e) { return row('Editado', escapeHtml((nomePessoa(e.por) || e.por || '—') + ' em ' + formatDateTimeBR(e.em) + ': ' + (e.motivo || ''))); }).join('');
+  }
+  function fvExcluirPedido(c) {
+    gerAbrir({
+      titulo: 'Excluir o pedido de ' + (c.representanteNome || 'representante'), botao: 'Excluir',
+      html: '<p class="hint">' + escapeHtml(deleteCargaPergunta(c)) + ' O pedido vai para a lixeira (Cadastros › Histórico e lixeira) com o motivo.</p>' +
+        '<label>Motivo <span class="req">*</span><textarea id="fv-motivo-ex" rows="3" maxlength="300" placeholder="Ex.: pedido em duplicidade; cliente cancelou"></textarea></label>',
+      salvar: function() {
+        var mot = gerVal('fv-motivo-ex');
+        if (mot.length < 3) return gerErro('Escreva o motivo da exclusão.');
+        var eu = meuMembro();
+        fvLiberar(c.id);
+        return db.collection('cargas').doc(c.id).update({ exclusao: { motivo: mot, por: quemSessao(), porId: eu ? eu.id : '', porRef: session.ref || '', em: new Date().toISOString() } })
+          .then(function() { fvLiberar(c.id); deleteCargaById(c.id); showToast('Pedido excluído; ficou na lixeira com o motivo.'); });
+      }
+    });
   }
   function pedidosRepPendentes() { return cargas.filter(function(c) { return pedidoRep(c) && c.status !== 'concluida' && !liberadaCarga(c); }); }
   function renderFvBanner() {
@@ -28289,7 +28327,7 @@
     'manutencao/chamados': 'Manutenção · chamado', 'manutencao/equipamentos': 'Manutenção · equipamento', 'manutencao/preventivas': 'Manutenção · preventiva',
     'manutencao/lubrificacao': 'Manutenção · lubrificação', 'manutencao/pecas': 'Manutenção · peça', 'manutencao/fichas': 'Manutenção · ficha', 'manutencao/movimentos': 'Manutenção · estoque',
     'uniformes/funcionarios': 'Uniformes · funcionário', 'uniformes/entregas': 'Uniformes · entrega', 'empilhadeiras/maquinas': 'Empilhadeira', 'garrafoes/movimentos': 'Garrafões · movimento' };
-  var HIST_CAMPOS = 'id,em,tabela,escopo,chave,acao,campos,quem_nome,quem_papel,quem_ref,restaurado_em,rotulo,nome:antes->>nome,cliente:antes->>cliente,titulo:antes->>titulo,descricao:antes->>descricao,ponto:antes->>ponto,motorista:antes->>motorista,data:antes->>data,produtoNome:antes->>produtoNome';
+  var HIST_CAMPOS = 'id,em,tabela,escopo,chave,acao,campos,quem_nome,quem_papel,quem_ref,restaurado_em,rotulo,nome:antes->>nome,cliente:antes->>cliente,titulo:antes->>titulo,descricao:antes->>descricao,ponto:antes->>ponto,motorista:antes->>motorista,data:antes->>data,produtoNome:antes->>produtoNome,motivoExclusao:antes->exclusao->>motivo';
   var hist = { aba: 'apagou', itens: [], aberto: false, carregando: false, fim: false, confirmar: null, detalhe: {} };
   function histRotulo(escopo) {
     if (HIST_ROTULOS[escopo]) return HIST_ROTULOS[escopo];
@@ -28349,7 +28387,7 @@
         : det ? '<div class="hist-det">' + (x.acao === 'alterou' ? (x.campos || []).map(function(k) { return '<div><b>' + escapeHtml(k) + '</b> antes: ' + escapeHtml(k in det ? histValor(det[k]) : '(não existia)') + '</div>'; }).join('')
           : Object.keys(det).slice(0, 25).map(function(k) { return '<div><b>' + escapeHtml(k) + ':</b> ' + escapeHtml(histValor(det[k])) + '</div>'; }).join('')) + '</div>' : '';
       return '<div class="hist-item"><div class="hist-top">' + escapeHtml(histRotulo(x.escopo)) + ' · ' + escapeHtml(histResumo(x)) + '</div>' +
-        '<div class="hist-meta">' + acao + ' por ' + escapeHtml(histQuem(x)) + ' · ' + escapeHtml(formatDateTimeBR(x.em)) + (x.acao === 'alterou' && (x.campos || []).length ? ' · mudou: ' + escapeHtml(x.campos.slice(0, 6).join(', ')) + (x.campos.length > 6 ? '…' : '') : '') + '</div>' +
+        '<div class="hist-meta">' + acao + ' por ' + escapeHtml(histQuem(x)) + ' · ' + escapeHtml(formatDateTimeBR(x.em)) + (x.acao === 'alterou' && (x.campos || []).length ? ' · mudou: ' + escapeHtml(x.campos.slice(0, 6).join(', ')) + (x.campos.length > 6 ? '…' : '') : '') + (x.acao === 'apagou' && x.motivoExclusao ? ' · motivo: ' + escapeHtml(x.motivoExclusao) : '') + '</div>' +
         '<div class="hist-acts">' + botao + '<button type="button" class="btn-text" data-hist="detalhe" data-id="' + id + '">' + (det ? 'Esconder' : 'Ver o que era') + '</button></div>' + detHtml + '</div>';
     }).join('') : '<p class="empty-state">' + (hist.carregando ? 'Carregando…' : q ? 'Nada encontrado com esse filtro.' : hist.aba === 'apagou' ? 'Nada apagado nos últimos 90 dias.' : 'Nenhuma alteração registrada ainda.') + '</p>';
     document.getElementById('hist-mais').classList.toggle('hidden', hist.fim || !hist.itens.length);
@@ -28439,6 +28477,7 @@
       if (m.configuraPcp) chips += '<span class="func-chip">configura o PCP</span>';
       if (m.editaOpConcluida) chips += '<span class="func-chip">edita OP concluída</span>';
       if (m.aprovaCliente) chips += '<span class="func-chip">aprova cliente novo</span>';
+      if (m.fvEditaExclui) chips += '<span class="func-chip">edita a força de vendas</span>';
       if (m.gestorDocumentos) chips += '<span class="func-chip">aprova documentos da qualidade</span>';
       if (m.linhaProducao) chips += '<span class="func-chip">líder · ' + escapeHtml(phLinhaNome(m.linhaProducao) + (phTurnoDe(m.linhaProducao, m.turnoProducao) ? ' · ' + phTurnoDe(m.linhaProducao, m.turnoProducao) : '')) + '</span>';
       if (m.alertaEstoque) chips += '<span class="func-chip">alerta de estoque</span>';
@@ -28491,6 +28530,7 @@
     document.getElementById('f-equipe-mp-laudos').checked = !!(m && m.mpEditaLaudos);
     document.getElementById('f-equipe-carrega-inv').checked = !!(m && m.carregaInventario);
     document.getElementById('f-equipe-cad-mot').checked = !!(m && m.cadastraMotoristas);
+    document.getElementById('f-equipe-fv-edita').checked = !!(m && m.fvEditaExclui);
     var cmSel = m && Array.isArray(m.cargasMarcas) ? m.cargasMarcas : [];
     document.getElementById('f-equipe-cmarcas').innerHTML = cargasMarcasOpcoes().map(function(o) {
       return '<label class="check"><input type="checkbox" class="f-equipe-cm" value="' + escapeHtml(o.slug) + '"' + (cmSel.indexOf(o.slug) >= 0 ? ' checked' : '') + ' /> ' + escapeHtml(o.marca) + '</label>'; }).join('');
@@ -28630,7 +28670,7 @@
         coordenador: coordS, setores: setoresS, compras: comprasS, aprovaCompra: aprovC, cargo: cargo, area: area,
         superiorId: superiorId, aniversario: anivD ? anivM + '-' + anivD : '', homenagens: homen, veOrganograma: document.getElementById('f-equipe-org').checked,
         veBrindes: document.getElementById('f-equipe-brindes').checked, veMarketing: document.getElementById('f-equipe-mkt').checked, veVendas: document.getElementById('f-equipe-vendas').checked, veAntecipacoes: document.getElementById('f-equipe-antecip').checked, veProdExternas: document.getElementById('f-equipe-prodext').checked, pxCorrigeLanc: document.getElementById('f-equipe-px-corrige').checked, manutSoChamado: document.getElementById('f-equipe-manut-chamado').checked,
-          abasOcultas: Array.prototype.filter.call(document.querySelectorAll('#f-equipe-comuns .f-equipe-comum'), function(x) { return !x.checked; }).map(function(x) { return x.value; }), mpEditaForn: document.getElementById('f-equipe-mp-forn').checked, mpEditaLaudos: document.getElementById('f-equipe-mp-laudos').checked, carregaInventario: document.getElementById('f-equipe-carrega-inv').checked, cadastraMotoristas: document.getElementById('f-equipe-cad-mot').checked, cargasMarcas: Array.prototype.map.call(document.querySelectorAll('#f-equipe-cmarcas .f-equipe-cm:checked'), function(x) { return x.value; }), atendeTi: document.getElementById('f-equipe-atende-ti').checked, atendePredial: document.getElementById('f-equipe-atende-predial').checked, veLancProducao: document.getElementById('f-equipe-lanc-prod').checked, confirmaProducao: document.getElementById('f-equipe-conf-prod').checked, configuraPcp: document.getElementById('f-equipe-cfg-pcp').checked, editaOpConcluida: document.getElementById('f-equipe-op-concl').checked,
+          abasOcultas: Array.prototype.filter.call(document.querySelectorAll('#f-equipe-comuns .f-equipe-comum'), function(x) { return !x.checked; }).map(function(x) { return x.value; }), mpEditaForn: document.getElementById('f-equipe-mp-forn').checked, mpEditaLaudos: document.getElementById('f-equipe-mp-laudos').checked, carregaInventario: document.getElementById('f-equipe-carrega-inv').checked, cadastraMotoristas: document.getElementById('f-equipe-cad-mot').checked, fvEditaExclui: document.getElementById('f-equipe-fv-edita').checked, cargasMarcas: Array.prototype.map.call(document.querySelectorAll('#f-equipe-cmarcas .f-equipe-cm:checked'), function(x) { return x.value; }), atendeTi: document.getElementById('f-equipe-atende-ti').checked, atendePredial: document.getElementById('f-equipe-atende-predial').checked, veLancProducao: document.getElementById('f-equipe-lanc-prod').checked, confirmaProducao: document.getElementById('f-equipe-conf-prod').checked, configuraPcp: document.getElementById('f-equipe-cfg-pcp').checked, editaOpConcluida: document.getElementById('f-equipe-op-concl').checked,
         aprovaCliente: document.getElementById('f-equipe-aprova-cli').checked, gestorDocumentos: document.getElementById('f-equipe-gestor-docs').checked, labValida: document.getElementById('f-equipe-lab-valida').checked, labGerencia: document.getElementById('f-equipe-lab-gerencia').checked, labRT: document.getElementById('f-equipe-lab-rt').checked, linhaProducao: document.getElementById('f-equipe-linha-prod').value, turnoProducao: document.getElementById('f-equipe-turno-prod').value, alertaEstoque: document.getElementById('f-equipe-alerta-est').checked };
       if (editingMembroId && membroAtual && nome !== (membroAtual.nomeCompleto || membroAtual.nome)) patch.nome = nome;
       return (editingMembroId
@@ -29643,6 +29683,7 @@
     ['coordenador', 'compras', 'Autoriza pedidos', 'Autoriza pedidos de compra antes da cotação', 'Dos setores marcados no perfil (em branco: os da área)', false, permCargoEtapa('coord')],
     ['compras', 'compras', 'Cotações', 'Assistente de compras (faz as cotações)', 'Lança as cotações e marca como comprado', false, permCargoEtapa('cotacao')],
     ['aprovaCompra', 'compras', 'Aprova compras', 'Aprova compras na etapa final', 'Aprovação da diretoria', true, permCargoEtapa('aprovacao')],
+    ['fvEditaExclui', 'cargas', 'Edita força de vendas', 'Força de vendas: edita e exclui clientes novos e pedidos', 'Sempre com o motivo, mesmo com a aba Cargas “só inclui” ou “só visualiza”'],
     ['cadastraMotoristas', 'cargas', 'Cadastra motoristas', 'Cadastra motoristas e transportadoras', 'Na aba Cargas: inclui e edita motoristas e transportadoras (excluir e a senha do motorista ficam com a senha mestre)'],
     ['manutSoChamado', 'mods', 'Manutenção: só chamado', 'Manutenção das máquinas: só abre chamado', 'No módulo Manutenção, só abre chamado e acompanha os que abriu (precisa do módulo marcado no acesso)'],
     ['carregaInventario', 'estoque', 'Carrega inventário', 'Carrega o inventário geral', 'Carrega o PDF ou o Excel do inventário: substitui o saldo dos produtos acabados e dos insumos'],
@@ -37313,6 +37354,7 @@
   }
   function cnStatus(c) {
     if (c.status === 'reprovado') return { cls: 'falta', txt: 'Reprovado' + (c.motivo ? ': ' + c.motivo : '') };
+    if (c.status === 'excluido') return { cls: 'falta', txt: 'Excluído pelo escritório' + (c.motivoExclusao ? ': ' + c.motivoExclusao : '') };
     if (c.status === 'aprovado') return { cls: 'pago', txt: 'Aprovado: pode lançar pedidos' };
     var f = [];
     if (!(c.comercial && c.comercial.ok)) f.push('o comercial');
@@ -37327,15 +37369,22 @@
     ['pagamento', 'Condição de pagamento desejada', false], ['limite', 'Limite de crédito sugerido (R$)', false], ['recebimento', 'Dias e horário de recebimento', false],
     ['referencias', 'Referências comerciais (fornecedores, telefones)', false], ['obs', 'Observações', false]
   ];
+  function cnCamposHtml() {
+    return CN_CAMPOS.map(function(c) {
+      var area = c[0] === 'referencias' || c[0] === 'obs';
+      return '<label>' + escapeHtml(c[1]) + (c[2] ? ' <span class="req">*</span>' : ' <span class="opt">(opcional)</span>') +
+        (area ? '<textarea id="cn-' + c[0] + '" rows="2" maxlength="500"></textarea>' : '<input type="' + (c[0] === 'email' || c[0] === 'emailNfe' ? 'email' : 'text') + '" id="cn-' + c[0] + '" maxlength="' + (c[0] === 'uf' ? 2 : 160) + '" autocomplete="off"' + (c[0] === 'documento' || c[0] === 'cep' || c[0] === 'limite' ? ' inputmode="numeric"' : '') + (c[0] === 'uf' ? ' autocapitalize="characters"' : '') + ' />') + '</label>';
+    }).join('');
+  }
+  function cnDocRepetido(doc, menosId) {
+    var dig = String(doc || '').replace(/\D/g, '');
+    return clientesNovos.some(function(x) { return x.id !== menosId && String(x.documento || '').replace(/\D/g, '') === dig && x.status !== 'reprovado' && x.status !== 'excluido'; });
+  }
   function abrirClienteNovo() {
     gerAbrir({
       titulo: 'Cliente novo', botao: 'Enviar para análise',
       html: '<p class="hint">O cadastro vai para a análise do comercial e do financeiro. Depois de aprovado pelos dois, você já pode lançar pedidos para o cliente.</p>' +
-        CN_CAMPOS.map(function(c) {
-          var area = c[0] === 'referencias' || c[0] === 'obs';
-          return '<label>' + escapeHtml(c[1]) + (c[2] ? ' <span class="req">*</span>' : ' <span class="opt">(opcional)</span>') +
-            (area ? '<textarea id="cn-' + c[0] + '" rows="2" maxlength="500"></textarea>' : '<input type="' + (c[0] === 'email' || c[0] === 'emailNfe' ? 'email' : 'text') + '" id="cn-' + c[0] + '" maxlength="' + (c[0] === 'uf' ? 2 : 160) + '" autocomplete="off"' + (c[0] === 'documento' || c[0] === 'cep' || c[0] === 'limite' ? ' inputmode="numeric"' : '') + (c[0] === 'uf' ? ' autocapitalize="characters"' : '') + ' />') + '</label>';
-        }).join(''),
+        cnCamposHtml(),
       input: function(t) { if (t.id === 'cn-documento') { var v = docMask(t.value); if (v !== t.value) t.value = v; } },
       salvar: function() {
         var d = {};
@@ -37346,8 +37395,7 @@
         }
         if (!cnValido(d.documento)) return gerErro('CNPJ ou CPF inválido. Confira os números.');
         d.documento = docMask(d.documento); d.uf = d.uf.toUpperCase();
-        var dig = d.documento.replace(/\D/g, '');
-        if (clientesNovos.some(function(x) { return String(x.documento || '').replace(/\D/g, '') === dig && x.status !== 'reprovado'; })) return gerErro('Este CNPJ/CPF já foi enviado para análise.');
+        if (cnDocRepetido(d.documento, null)) return gerErro('Este CNPJ/CPF já foi enviado para análise.');
         var agora = new Date().toISOString();
         Object.assign(d, { status: 'analise', representanteRef: session.ref || minhaRef(), representanteNome: session.nome || '', criadoEm: agora });
         return db.collection(CN_COL).doc().set(d).then(function() { showToast('Cliente enviado para análise do comercial e do financeiro.'); });
@@ -37389,14 +37437,63 @@
         var etapa = function(k, nome) { var x = c[k]; return '<span class="chip-est ' + (x && x.ok ? 'pago' : 'confirmar') + '" style="margin-left:0;margin-right:6px">' + escapeHtml(nome + (x && x.ok ? ': ok (' + x.por + ')' : ': aguardando')) + '</span>'; };
         return '<div class="frete-item est-' + s.cls + '"><div class="frete-top"><span><b>' + escapeHtml(c.razao) + '</b> · ' + escapeHtml(c.representanteNome || '') + '</span><span class="frete-valor">' + escapeHtml(formatDateBR(isoLocal(c.criadoEm))) + '</span></div>' +
           '<div class="frete-sub">' + escapeHtml(cnResumo(c)) + '</div><div style="margin-top:4px">' + etapa('comercial', 'Comercial') + etapa('financeiro', 'Financeiro') + '</div>' +
+          (c.edicoes && c.edicoes.length ? '<div class="frete-sub">' + c.edicoes.map(function(e) { return escapeHtml('Editado por ' + (e.por || '—') + ' em ' + formatDateTimeBR(e.em) + ': ' + (e.motivo || '') + (e.mudancas && e.mudancas.length ? ' (' + e.mudancas.map(function(x) { return x.campo; }).join(', ') + ')' : '')); }).join('<br>') + '</div>' : '') +
           (aberto ? '<table class="resumo-table cn-ficha"><tbody>' + CN_CAMPOS.filter(function(f) { return c[f[0]]; }).map(function(f) { return '<tr><th scope="row">' + escapeHtml(f[1]) + '</th><td>' + escapeHtml(c[f[0]]) + '</td></tr>'; }).join('') + '</tbody></table>' : '') +
           '<div class="frete-acoes"><button class="btn-text" data-cn="ver" data-id="' + id + '">' + (aberto ? 'Esconder a ficha' : 'Ver a ficha completa') + '</button>' +
           (!(c.comercial && c.comercial.ok) && cnVeBotao(cnPodeComercial) ? '<button class="btn-text" data-cn="ok-comercial" data-id="' + id + '">Aprovar (comercial)</button>' : '') +
           (!(c.financeiro && c.financeiro.ok) && cnVeBotao(cnPodeFinanceiro) ? '<button class="btn-text" data-cn="ok-financeiro" data-id="' + id + '">Aprovar (financeiro)</button>' : '') +
-          '<button class="btn-text danger" data-cn="reprovar" data-id="' + id + '">Reprovar</button></div></div>';
+          (cnPodeEditar() ? '<button class="btn-text" data-cn="editar" data-id="' + id + '">Editar</button>' : '') +
+          '<button class="btn-text danger" data-cn="reprovar" data-id="' + id + '">Reprovar</button>' +
+          (cnPodeEditar() ? '<button class="btn-text danger" data-cn="excluir" data-id="' + id + '">Excluir</button>' : '') + '</div></div>';
       }).join('');
   }
   var cnUi = { aberto: null };
+  function cnPodeEditar() { return !!session && (session.role === 'admin' || fvMarca()); }
+  function cnEditar(id) {
+    var c = clientesNovos.find(function(x) { return x.id === id; }); if (!c || !cnPodeEditar()) return;
+    gerAbrir({
+      titulo: 'Editar ' + c.razao, botao: 'Salvar a edição',
+      html: '<label>Motivo da edição <span class="req">*</span><textarea id="cn-motivo-ed" rows="2" maxlength="300" placeholder="Ex.: CNPJ digitado errado; endereço de entrega"></textarea></label>' +
+        '<p class="field-hint">As aprovações que o cadastro já tem continuam valendo; a edição fica registrada com o motivo.</p>' + cnCamposHtml(),
+      depois: function() { CN_CAMPOS.forEach(function(f) { var el = document.getElementById('cn-' + f[0]); if (el) el.value = c[f[0]] || ''; }); },
+      input: function(t) { if (t.id === 'cn-documento') { var v = docMask(t.value); if (v !== t.value) t.value = v; } },
+      salvar: function() {
+        var mot = gerVal('cn-motivo-ed');
+        if (mot.length < 3) return gerErro('Escreva o motivo da edição.');
+        var d = {}, mud = [];
+        for (var i = 0; i < CN_CAMPOS.length; i++) {
+          var f = CN_CAMPOS[i], v = gerVal('cn-' + f[0]);
+          if (f[2] && !v) return gerErro('Preencha: ' + f[1] + '.');
+          d[f[0]] = v;
+        }
+        if (!cnValido(d.documento)) return gerErro('CNPJ ou CPF inválido. Confira os números.');
+        d.documento = docMask(d.documento); d.uf = d.uf.toUpperCase();
+        if (cnDocRepetido(d.documento, c.id)) return gerErro('Este CNPJ/CPF já está em outro cadastro.');
+        var patch = {};
+        CN_CAMPOS.forEach(function(f) { var de = String(c[f[0]] || ''); if (d[f[0]] !== de) { patch[f[0]] = d[f[0]]; mud.push({ campo: f[1].replace(/\s*\(.*$/, ''), de: de, para: d[f[0]] }); } });
+        if (!mud.length) return gerErro('Nada mudou no cadastro.');
+        var eu = meuMembro();
+        patch.edicoes = (c.edicoes || []).concat([{ em: new Date().toISOString(), por: quemSessao(), porId: eu ? eu.id : '', porRef: session.ref || '', motivo: mot, mudancas: mud }]);
+        fvLiberar(c.id);
+        return cnGravar(c.id, patch, 'Cadastro atualizado.');
+      }
+    });
+  }
+  function cnExcluir(id) {
+    var c = clientesNovos.find(function(x) { return x.id === id; }); if (!c || !cnPodeEditar()) return;
+    gerAbrir({
+      titulo: 'Excluir ' + c.razao, botao: 'Excluir',
+      html: '<p class="hint">O cadastro sai da análise e fica registrado como excluído, com o motivo. O representante vê o motivo.</p>' +
+        '<label>Motivo <span class="req">*</span><textarea id="cn-motivo-ex" rows="3" maxlength="300" placeholder="Ex.: cadastro em duplicidade; cliente desistiu"></textarea></label>',
+      salvar: function() {
+        var mot = gerVal('cn-motivo-ex');
+        if (mot.length < 3) return gerErro('Escreva o motivo da exclusão.');
+        var eu = meuMembro();
+        fvLiberar(c.id);
+        return cnGravar(c.id, { status: 'excluido', motivoExclusao: mot, excluidoPor: quemSessao(), excluidoPorId: eu ? eu.id : '', excluidoPorRef: session.ref || '', excluidoEm: new Date().toISOString() }, 'Cadastro excluído da análise.');
+      }
+    });
+  }
   function cnGravar(id, patch, msg) {
     return db.collection(CN_COL).doc(id).update(patch).then(function() { if (msg) showToast(msg); })
       .catch(function(e) { console.error('cliente novo', e); showToast('Não foi possível gravar agora.'); });
@@ -37444,6 +37541,8 @@
     else if (a === 'ok-comercial') cnAprovar(id, 'comercial');
     else if (a === 'ok-financeiro') cnAprovar(id, 'financeiro');
     else if (a === 'reprovar') cnReprovar(id);
+    else if (a === 'editar') cnEditar(id);
+    else if (a === 'excluir') cnExcluir(id);
     else if (a === 'novo') abrirClienteNovo();
   });
   document.getElementById('tab-producao').addEventListener('click', phCliqueLancar);
@@ -37603,8 +37702,24 @@
       var e3 = new Error('nivel'); e3.codigo = 'so_inclui'; return Promise.reject(e3);
     }
     function jaExiste(col, id) { return !!(cache[col] && cache[col][id] !== undefined); }
+    // força de vendas: aprovar é assinatura de quem aprova (vale com a aba Cargas "só inclui" ou "só visualiza")
+    var FV_OK_CAMPOS = ['financeiroOk', 'financeiroPor', 'financeiroPorId', 'financeiroEm', 'logisticaOk', 'logisticaPor', 'logisticaPorId', 'logisticaEm'];
+    function fvAssina(col, id, patch) {
+      if (!session || session.role !== 'equipe' || session.soVer || soInclui() || !patch) return false;
+      var o = cache[col] && cache[col][id], ks = Object.keys(patch), so = function(l) { return ks.length > 0 && ks.every(function(k) { return l.indexOf(k) >= 0; }); };
+      if (!o) return false;
+      if (col === 'cargas') return o.origem === 'representante' && so(FV_OK_CAMPOS);
+      if (col !== CN_COL || o.status !== 'analise') return false;
+      if (so(['comercial', 'financeiro', 'status', 'aprovadoEm']) && (!patch.status || patch.status === 'aprovado')) return true;
+      var eu = meuMembro();
+      return so(['status', 'motivo', 'reprovadoPor', 'reprovadoEm']) && patch.status === 'reprovado' && (cnPodeComercial(eu) || cnPodeFinanceiro(eu) || fvMarca());
+    }
     // marcas do perfil que valem mesmo com o acesso "só inclui" ou com a aba só para ver (o banco confere igual)
     function marcaLibera(col, id, op) {
+      if (fvLibera && fvLibera.ate > Date.now() && fvMarca()) { // força de vendas: a edição/exclusão com motivo
+        if ((col === 'cargas' || col === CN_COL) && id === fvLibera.id) return true;
+        if (col === 'registros' && op === 'delete') { var rg = cache.registros && cache.registros[id]; if (rg && rg.cargaId === fvLibera.id) return true; }
+      }
       if (op === 'delete') return false;
       if ((col === 'motoristas' || col === 'transportadoras') && podeCadMotoristas()) return true; // 0069
       if (col === 'prodext-movs') { var o = cache[col] && cache[col][id]; return !!o && !o.cancelado && pxMarcaCorrige() && pxLancMeu(o); } // 0070: só cancelar o próprio lançamento
@@ -37688,14 +37803,14 @@
             .then(function(novo) { aplicar(col, id, novo || {}); });
         },
         update: function(patch) {
-          var assina = ocSoAssinatura(col, patch) || ocDonoAltera(col, id, patch) || ocEtapaAltera(col, id, patch) || ocAutorizaAltera(col, id, patch) || chAlteraChamado(col, id) || qAprovAltera(col, id, patch) || tfAltera(col, id) || mpEditaColecao(col) || marcaLibera(col, id, 'update');
+          var assina = fvAssina(col, id, patch) || ocSoAssinatura(col, patch) || ocDonoAltera(col, id, patch) || ocEtapaAltera(col, id, patch) || ocAutorizaAltera(col, id, patch) || chAlteraChamado(col, id) || qAprovAltera(col, id, patch) || tfAltera(col, id) || mpEditaColecao(col) || marcaLibera(col, id, 'update');
           if (soInclui() && !assina) return recusaSoInclui();
           var bn = assina ? null : barrarNivel(col, id, 'update'); if (bn) return bn;
           return rpc('doc_atualizar', { p_colecao: col, p_id: id, p_dados: separar(patch).dados })
             .then(function(novo) { aplicar(col, id, novo || {}); });
         },
         delete: function() {
-          var mpOk = col === 'fornecedores-laudos' && mpEditaColecao(col);
+          var mpOk = col === 'fornecedores-laudos' && mpEditaColecao(col) || marcaLibera(col, id, 'delete');
           if (soInclui() && !mpOk) return recusaSoInclui();
           var bn = mpOk ? null : barrarNivel(col, id, 'delete'); if (bn) return bn;
           return sb.from('docs').delete().eq('colecao', col).eq('id', id).then(function(r) {
